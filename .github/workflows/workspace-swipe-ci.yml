@@ -120,3 +120,44 @@ jobs:
             --bin deniald -- input_deck::gestures::tests
           cargo test --locked --features flutter \
             --bin deniald -- wayland_frontend::touch_gestures::tests
+
+  aarch64-package:
+    name: Build aarch64 Arch packages
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    container:
+      image: menci/archlinuxarm:base-devel
+    steps:
+      - name: Install build dependencies
+        shell: bash
+        run: >-
+          pacman -Syu --needed --noconfirm
+          git pkgconf rust
+          wayland libinput libxkbcommon
+          mesa libglvnd systemd-libs pam polkit dbus seatd libei
+          libdisplay-info libdrm alsa-lib libpulse
+          clang llvm-libs libarchive curl xz zstd
+
+      - name: Check out the pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build packages as unprivileged builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          install -d -o builder -g builder /tmp/denial-build
+          runuser -u builder -- env             HOME=/home/builder             PATH="$PATH"             GITHUB_WORKSPACE="$GITHUB_WORKSPACE"             GITHUB_SHA="$GITHUB_SHA"             CARGO_HOME=/home/builder/.cargo             PUB_CACHE=/home/builder/.pub-cache             bash "$GITHUB_WORKSPACE/.github/scripts/build-aarch64-packages.sh"
+
+      - name: Upload aarch64 Arch packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: denial-aarch64-arch-packages
+          path: |
+            /tmp/denial-build/artifacts/*.pkg.tar.zst
+            /tmp/denial-build/artifacts/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

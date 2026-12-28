@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
+SHA="${GITHUB_SHA:?GITHUB_SHA is required}"
+BASE="/tmp/denial-build"
+VERSION="0.7.12.1.g${SHA:0:8}"
+
+mkdir -p \
+  "$BASE/base-denial" "$BASE/base-pm" \
+  "$BASE/payload-denial" "$BASE/payload-pm" \
+  "$BASE/makepkg/sources" "$BASE/packages" "$BASE/artifacts"
+
+if [[ ! -f "$BASE/base-denial/.PKGINFO" ]]; then
+  curl -fsSL \
+    https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst \
+    -o "$BASE/denial-base.pkg.tar.zst"
+  bsdtar -xf "$BASE/denial-base.pkg.tar.zst" -C "$BASE/base-denial"
+fi
+if [[ ! -f "$BASE/base-pm/.PKGINFO" ]]; then
+  curl -fsSL \
+    https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst \
+    -o "$BASE/pm-base.pkg.tar.zst"
+  bsdtar -xf "$BASE/pm-base.pkg.tar.zst" -C "$BASE/base-pm"
+fi
+chmod -R u+w "$BASE/base-denial" "$BASE/base-pm"
+
+kit="$BASE/base-pm/usr/lib/denial/plugin-build-kit"
+rm -rf "$kit/flutter/bin/cache/dart-sdk"
+ln -s "$BASE/base-pm/usr/lib/denial/dart-sdk" \
+  "$kit/flutter/bin/cache/dart-sdk"
+flutter="$kit/flutter/bin/flutter"
+
+echo "Building aarch64 deniald..."
+cd "$ROOT/compositor"
+CARGO_TARGET_DIR="$BASE/cargo-target" \
+CARGO_PROFILE_RELEASE_LTO=false \
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8 \
+  cargo build --locked --release --features flutter \
+    --bin deniald --jobs "$(nproc)"
+
+echo "Building aarch64 shell bundle..."
+cd "$ROOT/dart_shell"
+"$flutter" pub get --enforce-lockfile
+rm -rf "$BASE/shell-assembly"
+mkdir -p "$BASE/shell-assembly"
+"$flutter" assemble \
+  --suppress-analytics \
+  --resource-pool-size="$(nproc)" \
+  --output="$BASE/shell-assembly" \
+  -dTargetFile=lib/main.dart \
+  -dBuildMode=release \
+  -dTargetPlatform=linux-arm64 \
+  -dDartObfuscation=false \
+  -dTrackWidgetCreation=true \
+  -dTreeShakeIcons=true \
+  release_bundle_linux-arm64_assets
+
+echo "Assembling package payloads..."
+payload_denial="$BASE/payload-denial"
+payload_pm="$BASE/payload-pm"
+cp -a "$BASE/base-denial/." "$payload_denial/"
+cp -a "$BASE/base-pm/." "$payload_pm/"
+for payload in "$payload_denial" "$payload_pm"; do
+  rm -f "$payload/.PKGINFO" "$payload/.BUILDINFO" \
+    "$payload/.MTREE" "$payload/.INSTALL"
+  rm -rf "$payload/.CHANGELOG"
+done
+
+install -m755 "$BASE/cargo-target/release/deniald" \
+  "$payload_denial/usr/bin/deniald"
+rm -rf "$payload_denial/usr/lib/denial/flutter/data/flutter_assets"
+cp -a "$BASE/shell-assembly/flutter_assets" \
+  "$payload_denial/usr/lib/denial/flutter/data/flutter_assets"
+chmod -R u=rwX,go=rX \
+  "$payload_denial/usr/lib/denial/flutter/data/flutter_assets"
+install -m755 "$BASE/shell-assembly/lib/libapp.so" \
+  "$payload_denial/usr/lib/denial/flutter/lib/libapp.so"
+
+python3 - "$ROOT" "$payload_pm/usr/lib/denial/plugin-build-kit" <<'PY'
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import sys
+
+repo = pathlib.Path(sys.argv[1])
+kit = pathlib.Path(sys.argv[2])
+manifest_path = kit / "kit.json"
+manifest = json.loads(manifest_path.read_text())
+prefixes = (
+    "runtime/packages/denial_flutter_sdk/",
+    "runtime/plugins/denial_desktop/",
+    "runtime/protocol/generated/dart/",
+)
+for rel in list(manifest["files"]):
+    if not rel.startswith(prefixes):
+        continue
+    source = repo / rel[len("runtime/"):]
+    if not source.is_file():
+        continue
+    destination = kit / rel
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    os.chmod(destination, 0o644)
+    manifest["files"][rel] = hashlib.sha256(destination.read_bytes()).hexdigest()
+manifest_path.write_text(
+    json.dumps(manifest, separators=(",", ":"), sort_keys=True)
+)
+PY
+
+echo "Building Arch packages..."
+export DENIAL_PACKAGE_VERSION="$VERSION"
+export DENIAL_PACKAGE_RELEASE=1
+export DENIAL_PACKAGE_SOURCE_ROOT="$ROOT"
+export PKGDEST="$BASE/packages"
+export BUILDDIR="$BASE/makepkg"
+export SRCDEST="$BASE/makepkg/sources"
+export PACKAGER="Denial Actions <doctor.logix@gmail.com>"
+
+DENIAL_PACKAGE_PAYLOAD_ROOT="$payload_denial" makepkg \
+  --dir "$ROOT/packaging/arch" \
+  --force --cleanbuild --clean --nodeps --noconfirm
+DENIAL_PACKAGE_PAYLOAD_ROOT="$payload_pm" makepkg \
+  --dir "$ROOT/packaging/arch/plugin-manager" \
+  --force --cleanbuild --clean --nodeps --noconfirm
+
+cp "$BASE"/packages/*.pkg.tar.zst "$BASE/artifacts/"
+(cd "$BASE/packages" && sha256sum *.pkg.tar.zst) \
+  > "$BASE/artifacts/SHA256SUMS"
+bsdtar -xOf "$BASE"/packages/denial-*.pkg.tar.zst .PKGINFO \
+  | grep -F "pkgver = $VERSION-1"
+bsdtar -xOf "$BASE"/packages/denial-plugin-manager-*.pkg.tar.zst .PKGINFO \
+  | grep -F "depend = denial=$VERSION-1"
+cat "$BASE/artifacts/SHA256SUMS"
