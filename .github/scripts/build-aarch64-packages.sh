@@ -134,8 +134,8 @@ DENIAL_PACKAGE_PAYLOAD_ROOT="$payload_pm" makepkg \
 cp "$BASE"/packages/*.pkg.tar.zst "$ARTIFACTS/"
 (cd "$BASE/packages" && sha256sum *.pkg.tar.zst) \
   > "$ARTIFACTS/SHA256SUMS"
-bsdtar -xOf "$BASE"/packages/denial-*.pkg.tar.zst .PKGINFO \
-  | grep -F "pkgver = $VERSION-1"
-bsdtar -xOf "$BASE"/packages/denial-plugin-manager-*.pkg.tar.zst .PKGINFO \
-  | grep -F "depend = denial=$VERSION-1"
+denial_pkg="$BASE/packages/denial-${VERSION}-1-aarch64.pkg.tar.zst"
+pm_pkg="$BASE/packages/denial-plugin-manager-${VERSION}-1-aarch64.pkg.tar.zst"
+bsdtar -xOf "$denial_pkg" .PKGINFO | grep -F "pkgver = $VERSION-1"
+bsdtar -xOf "$pm_pkg" .PKGINFO | grep -F "depend = denial=$VERSION-1"
 cat "$ARTIFACTS/SHA256SUMS"
