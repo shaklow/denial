@@ -2345,7 +2345,10 @@ fn workspace_swipe_directions(state: &RuntimeState, fingers: u32) -> WorkspaceSw
     if !frontend.workspaces_enabled() || frontend.workspace_count() < 2 {
         return WorkspaceSwipeDirections::default();
     }
-    let delta = |gesture: ShortcutGesture| -> i8 {
+    let delta = |gesture: Option<ShortcutGesture>| -> i8 {
+        let Some(gesture) = gesture else {
+            return 0;
+        };
         if state
             .native_escape_shortcut
             .gesture_invokes(gesture, ShortcutAction::NextWorkspace)
@@ -2362,16 +2365,16 @@ fn workspace_swipe_directions(state: &RuntimeState, fingers: u32) -> WorkspaceSw
     };
     let (up, down, left, right) = match fingers {
         3 => (
-            ShortcutGesture::ThreeFingerSwipeUp,
-            ShortcutGesture::ThreeFingerSwipeDown,
-            ShortcutGesture::ThreeFingerSwipeLeft,
-            ShortcutGesture::ThreeFingerSwipeRight,
+            Some(ShortcutGesture::ThreeFingerSwipeUp),
+            None,
+            Some(ShortcutGesture::ThreeFingerSwipeLeft),
+            Some(ShortcutGesture::ThreeFingerSwipeRight),
         ),
         4 => (
-            ShortcutGesture::FourFingerSwipeUp,
-            ShortcutGesture::FourFingerSwipeDown,
-            ShortcutGesture::FourFingerSwipeLeft,
-            ShortcutGesture::FourFingerSwipeRight,
+            Some(ShortcutGesture::FourFingerSwipeUp),
+            Some(ShortcutGesture::FourFingerSwipeDown),
+            Some(ShortcutGesture::FourFingerSwipeLeft),
+            Some(ShortcutGesture::FourFingerSwipeRight),
         ),
         _ => return WorkspaceSwipeDirections::default(),
     };
