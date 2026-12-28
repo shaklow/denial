@@ -4,12 +4,13 @@ set -euo pipefail
 ROOT="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
 SHA="${GITHUB_SHA:?GITHUB_SHA is required}"
 BASE="/tmp/denial-build"
+ARTIFACTS="$ROOT/artifacts"
 VERSION="0.7.12.1.g${SHA:0:8}"
 
 mkdir -p \
   "$BASE/base-denial" "$BASE/base-pm" \
   "$BASE/payload-denial" "$BASE/payload-pm" \
-  "$BASE/makepkg/sources" "$BASE/packages" "$BASE/artifacts"
+  "$BASE/makepkg/sources" "$BASE/packages" "$ARTIFACTS"
 
 if [[ ! -f "$BASE/base-denial/.PKGINFO" ]]; then
   curl -fsSL \
@@ -121,6 +122,7 @@ export PKGDEST="$BASE/packages"
 export BUILDDIR="$BASE/makepkg"
 export SRCDEST="$BASE/makepkg/sources"
 export PACKAGER="Denial Actions <doctor.logix@gmail.com>"
+export PKGEXT='.pkg.tar.zst'
 
 DENIAL_PACKAGE_PAYLOAD_ROOT="$payload_denial" makepkg \
   --dir "$ROOT/packaging/arch" \
@@ -129,11 +131,11 @@ DENIAL_PACKAGE_PAYLOAD_ROOT="$payload_pm" makepkg \
   --dir "$ROOT/packaging/arch/plugin-manager" \
   --force --cleanbuild --clean --nodeps --noconfirm
 
-cp "$BASE"/packages/*.pkg.tar.zst "$BASE/artifacts/"
+cp "$BASE"/packages/*.pkg.tar.zst "$ARTIFACTS/"
 (cd "$BASE/packages" && sha256sum *.pkg.tar.zst) \
-  > "$BASE/artifacts/SHA256SUMS"
+  > "$ARTIFACTS/SHA256SUMS"
 bsdtar -xOf "$BASE"/packages/denial-*.pkg.tar.zst .PKGINFO \
   | grep -F "pkgver = $VERSION-1"
 bsdtar -xOf "$BASE"/packages/denial-plugin-manager-*.pkg.tar.zst .PKGINFO \
   | grep -F "depend = denial=$VERSION-1"
-cat "$BASE/artifacts/SHA256SUMS"
+cat "$ARTIFACTS/SHA256SUMS"

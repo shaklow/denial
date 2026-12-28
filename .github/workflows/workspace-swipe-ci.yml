@@ -157,7 +157,7 @@ jobs:
         with:
           name: denial-aarch64-arch-packages
           path: |
-            /tmp/denial-build/artifacts/*.pkg.tar.zst
-            /tmp/denial-build/artifacts/SHA256SUMS
+            artifacts/*.pkg.tar.zst
+            artifacts/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
