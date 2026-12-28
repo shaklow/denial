@@ -5,24 +5,58 @@ ROOT="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
 SHA="${GITHUB_SHA:?GITHUB_SHA is required}"
 BASE="/tmp/denial-build"
 ARTIFACTS="$ROOT/artifacts"
-VERSION="0.7.12.1.g${SHA:0:8}"
+REPO="https://packages.denialwm.org/arch/aarch64"
 
 mkdir -p \
   "$BASE/base-denial" "$BASE/base-pm" \
   "$BASE/payload-denial" "$BASE/payload-pm" \
   "$BASE/makepkg/sources" "$BASE/packages" "$ARTIFACTS"
 
-if [[ ! -f "$BASE/base-denial/.PKGINFO" ]]; then
-  curl -fsSL \
-    https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst \
-    -o "$BASE/denial-base.pkg.tar.zst"
+db="$BASE/denial.db.tar.zst"
+curl -fsSL "$REPO/denial.db.tar.zst" -o "$db"
+
+read_package_entry() {
+  local wanted="$1" member desc name
+  while IFS= read -r member; do
+    desc="$(bsdtar -xOf "$db" "$member")"
+    name="$(awk '/^%NAME%$/{getline; print; exit}' <<<"$desc")"
+    if [[ "$name" == "$wanted" ]]; then
+      awk '/^%FILENAME%$/{getline; print; exit}' <<<"$desc"
+      awk '/^%VERSION%$/{getline; print; exit}' <<<"$desc"
+      return 0
+    fi
+  done < <(bsdtar -tf "$db" | grep '/desc$')
+  return 1
+}
+
+mapfile -t denial_entry < <(read_package_entry denial)
+mapfile -t pm_entry < <(read_package_entry denial-plugin-manager)
+((${#denial_entry[@]} == 2)) || {
+  printf 'could not resolve the latest denial package from %s\n' "$REPO" >&2
+  exit 1
+}
+((${#pm_entry[@]} == 2)) || {
+  printf 'could not resolve the latest denial-plugin-manager package from %s\n' "$REPO" >&2
+  exit 1
+}
+denial_file="${denial_entry[0]}"
+denial_repo_version="${denial_entry[1]}"
+pm_file="${pm_entry[0]}"
+pm_repo_version="${pm_entry[1]}"
+base_version="${denial_repo_version%-*}"
+VERSION="${base_version}.1.g${SHA:0:8}"
+printf 'Latest repository packages: denial %s (%s), denial-plugin-manager %s\n' \
+  "$denial_repo_version" "$denial_file" "$pm_repo_version"
+
+base_marker="$BASE/base-packages"
+if [[ ! -f "$base_marker" || "$(cat -- "$base_marker")" != "$denial_repo_version/$pm_repo_version" ]]; then
+  rm -rf -- "$BASE/base-denial" "$BASE/base-pm"
+  mkdir -p "$BASE/base-denial" "$BASE/base-pm"
+  curl -fsSL "$REPO/$denial_file" -o "$BASE/denial-base.pkg.tar.zst"
   bsdtar -xf "$BASE/denial-base.pkg.tar.zst" -C "$BASE/base-denial"
-fi
-if [[ ! -f "$BASE/base-pm/.PKGINFO" ]]; then
-  curl -fsSL \
-    https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst \
-    -o "$BASE/pm-base.pkg.tar.zst"
+  curl -fsSL "$REPO/$pm_file" -o "$BASE/pm-base.pkg.tar.zst"
   bsdtar -xf "$BASE/pm-base.pkg.tar.zst" -C "$BASE/base-pm"
+  printf '%s/%s\n' "$denial_repo_version" "$pm_repo_version" > "$base_marker"
 fi
 chmod -R u+w "$BASE/base-denial" "$BASE/base-pm"
 
