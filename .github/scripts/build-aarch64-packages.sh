@@ -29,6 +29,9 @@ kit="$BASE/base-pm/usr/lib/denial/plugin-build-kit"
 rm -rf "$kit/flutter/bin/cache/dart-sdk"
 ln -s "$BASE/base-pm/usr/lib/denial/dart-sdk" \
   "$kit/flutter/bin/cache/dart-sdk"
+rm -rf "$kit/engine/out/denial_linux_arm64_release/dart-sdk"
+ln -s "$BASE/base-pm/usr/lib/denial/dart-sdk" \
+  "$kit/engine/out/denial_linux_arm64_release/dart-sdk"
 flutter="$kit/flutter/bin/flutter"
 
 echo "Building aarch64 deniald..."
