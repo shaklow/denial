@@ -357,7 +357,7 @@ pub(super) fn process_flutter_input_event(
                 state.input_deck.on_palm_rest(at.x, at.y)
             });
             if deck_touch && !palm && !secure_locked {
-                let directions = swipe_scroll_directions(state, None);
+                let directions = swipe_directions(state, None);
                 let update = state.input_deck.screen_gestures.down(
                     slot,
                     (position.x, position.y),
@@ -369,14 +369,12 @@ pub(super) fn process_flutter_input_event(
                     return changed;
                 }
             }
-            let swipe_directions = swipe_scroll_directions(state, Some(position));
+            let directions = swipe_directions(state, Some(position));
             let (gesture, precomputed_target) = if deck_touch {
                 (TouchGestureUpdate::default(), None)
             } else {
                 let frontend = state.frontend_mut();
-                frontend
-                    .touch_gestures
-                    .set_swipe_directions(swipe_directions);
+                frontend.touch_gestures.set_swipe_directions(directions);
                 let phone = frontend.point_on_phone(position);
                 let (target, precomputed_target) =
                     if !secure_locked && !phone && !software_keyboard_touch {

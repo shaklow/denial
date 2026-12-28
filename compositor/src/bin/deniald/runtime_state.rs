@@ -160,6 +160,11 @@ pub(super) struct RuntimeState {
     pub(super) unlocked_outputs: Option<(PathBuf, RuntimeOutputConfiguration)>,
     pub(super) window_events: WindowEventState,
     pub(super) pending_shell_actions: VecDeque<PendingShellAction>,
+    /// The interactive workspace swipe under the user's fingers, if any.
+    pub(super) workspace_swipe: Option<workspace_swipe::WorkspaceSwipe>,
+    /// Latest interactive swipe state for Flutter; updates coalesce and an
+    /// unflushed release is never replaced by an older progress frame.
+    pub(super) pending_workspace_swipe: Option<wire::WorkspaceSwipeUpdate>,
     pub(super) plugin_actions: plugin_actions::ActionCatalog,
     /// The running plugins' settings pages.
     pub(super) plugin_settings_pages: Vec<serde_json::Value>,
@@ -514,6 +519,17 @@ impl RuntimeState {
                 "dropping excess workspace state update"
             );
         }
+    }
+
+    pub(super) fn queue_workspace_swipe(&mut self, update: wire::WorkspaceSwipeUpdate) {
+        if self
+            .pending_workspace_swipe
+            .is_some_and(|pending| pending.ended)
+            && !update.ended
+        {
+            return;
+        }
+        self.pending_workspace_swipe = Some(update);
     }
 
     pub(super) fn install_workspace_snapshot(

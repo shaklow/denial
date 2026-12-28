@@ -722,9 +722,9 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
                 oldWidget.windowSwitcher,
                 window.objectId,
               ),
-          workspaceChanging:
-              oldWidget.desktop.workspaceTransitions[placement.monitorId] !=
-              null,
+          workspaceChanging: oldWidget.desktop.workspaceChangingFor(
+            placement.monitorId,
+          ),
         ),
       );
       final closesInOverview = oldWidget.desktop.isInOverview(window.objectId);

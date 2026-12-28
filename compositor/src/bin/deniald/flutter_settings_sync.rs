@@ -54,6 +54,7 @@ pub(super) fn synchronize_flutter_window_management(
     if events.secure_session_locked() {
         events.plugin_actions.pending.clear();
         events.pending_shell_actions.clear();
+        events.pending_workspace_swipe = None;
         events.pending_shortcut_launches.clear();
         while runtime.take_application_launch().is_some() {}
     } else {
@@ -97,6 +98,9 @@ pub(super) fn synchronize_flutter_window_management(
         }
         while let Some(action) = events.pending_shell_actions.pop_front() {
             runtime.send_shell_action(action.action, action.monitor_id, action.workspace_id)?;
+        }
+        if let Some(update) = events.pending_workspace_swipe.take() {
+            runtime.send_workspace_swipe(update)?;
         }
     }
     // Also drain here when handing off or replacing the Flutter runtime.

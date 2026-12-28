@@ -154,7 +154,9 @@ enum ShellActionKind : ubyte {
   // A full-screen screenshot was just captured; the shell may show it.
   ScreenshotCaptured = 18,
   // Settings asked for the tablet lock screen editor.
-  LockScreenEditor = 19
+  LockScreenEditor = 19,
+  // An interactive workspace swipe is in progress or has just ended.
+  WorkspaceSwipe = 20
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -751,6 +753,14 @@ table ShellAction {
   texture_id:long;
   // WorkspaceChanged only. One-based and scoped by monitor_id.
   workspace_id:uint = 1;
+  // WorkspaceSwipe only. One-based source and target (workspace_id) of the
+  // interactive swipe, whose progress runs from 0 at the source to 1 at the
+  // target. workspace_swipe_ended marks the release that settles the swipe;
+  // workspace_swipe_commit says whether it settles at the target or returns.
+  from_workspace:uint = 1;
+  progress:double = 0.0;
+  workspace_swipe_ended:bool = false;
+  workspace_swipe_commit:bool = false;
 }
 
 // Rust-authoritative software cursor state. Flutter cursor intents and

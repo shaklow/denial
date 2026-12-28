@@ -5,7 +5,7 @@
 //! distances, repeats and continuous scrolling-layout motion.
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::touchpad_gestures::{ActiveSwipe, HorizontalScrollDirections, TouchpadGestureEvent};
+use crate::touchpad_gestures::{ActiveSwipe, SwipeDirections, TouchpadGestureEvent};
 
 const CONTACT_SLOP: f64 = 8.0;
 
@@ -67,7 +67,7 @@ impl ScreenGestures {
         &mut self,
         slot: i32,
         position: (f64, f64),
-        directions: HorizontalScrollDirections,
+        directions: SwipeDirections,
     ) -> Update {
         if self.contacts.contains_key(&slot) || !finite(position) {
             return Update::default();
@@ -251,7 +251,7 @@ mod tests {
                     .down(
                         slot,
                         (100.0 * f64::from(slot), 500.0),
-                        HorizontalScrollDirections::default()
+                        SwipeDirections::default()
                     )
                     .consume
             );
@@ -338,7 +338,7 @@ mod tests {
         assert!(!gestures.blocks_input());
         assert!(
             !gestures
-                .down(0, (10.0, 10.0), HorizontalScrollDirections::default())
+                .down(0, (10.0, 10.0), SwipeDirections::default())
                 .consume
         );
     }
@@ -346,9 +346,12 @@ mod tests {
     #[test]
     fn continuous_scrolling_uses_the_same_begin_update_and_cancel_as_a_touchpad() {
         let mut gestures = ScreenGestures::default();
-        let directions = HorizontalScrollDirections {
-            left: true,
-            right: true,
+        let directions = SwipeDirections {
+            horizontal_scroll: crate::touchpad_gestures::HorizontalScrollDirections {
+                left: true,
+                right: true,
+            },
+            ..SwipeDirections::default()
         };
         for slot in 0..3 {
             gestures.down(slot, (100.0 * f64::from(slot), 500.0), directions);
@@ -388,7 +391,7 @@ mod tests {
         move_all(&mut gestures, 3, 0.0, -110.0);
         assert!(
             gestures
-                .down(3, (300.0, 390.0), HorizontalScrollDirections::default())
+                .down(3, (300.0, 390.0), SwipeDirections::default())
                 .consume
         );
         assert!(gestures.motion(3, (300.0, 100.0), 150_000).event.is_none());

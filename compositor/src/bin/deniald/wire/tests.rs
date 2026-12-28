@@ -3309,3 +3309,39 @@ fn mobile_split_requests_and_divider_snapshots_round_trip() {
     assert!(cleared_snap.split_dividers_included());
     assert_eq!(cleared_snap.split_dividers().unwrap().len(), 0);
 }
+
+#[test]
+fn workspace_swipe_shell_action_carries_bounded_progress_and_release() {
+    let mut bridge = bridge();
+    let update = WorkspaceSwipeUpdate {
+        monitor_id: 9,
+        from_workspace: 2,
+        to_workspace: 3,
+        progress: 0.375,
+        ended: false,
+        commit: false,
+    };
+    let encoded = bridge.encode_workspace_swipe(update).unwrap().to_vec();
+    let envelope = fb::root_as_envelope(&encoded).unwrap();
+    assert_eq!(envelope.payload_type(), fb::Payload::ShellAction);
+    let action = envelope.payload_as_shell_action().unwrap();
+    assert_eq!(action.action(), fb::ShellActionKind::WorkspaceSwipe);
+    assert_eq!(action.monitor_id(), 9);
+    assert!(action.has_monitor_id());
+    assert_eq!(action.from_workspace(), 2);
+    assert_eq!(action.workspace_id(), 3);
+    assert!((action.progress() - 0.375).abs() < 1e-9);
+    assert!(!action.workspace_swipe_ended());
+    assert!(!action.workspace_swipe_commit());
+
+    let release = WorkspaceSwipeUpdate {
+        progress: 1.5,
+        ended: true,
+        commit: true,
+        ..update
+    };
+    assert!(matches!(
+        bridge.encode_workspace_swipe(release),
+        Err(WireError::Identity)
+    ));
+}

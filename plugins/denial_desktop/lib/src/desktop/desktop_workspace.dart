@@ -755,12 +755,26 @@ double _separation(double aStart, double aEnd, double bStart, double bEnd) {
   return 0.0;
 }
 
+/// The direction a workspace change travels: +1 toward the next workspace,
+/// -1 toward the previous one, including the wrap around either end.
+int desktopWorkspaceDirection(
+  int fromWorkspace,
+  int toWorkspace,
+  int workspaceCount,
+) {
+  if (fromWorkspace == toWorkspace) return 1;
+  if (fromWorkspace == workspaceCount && toWorkspace == 1) return 1;
+  if (fromWorkspace == 1 && toWorkspace == workspaceCount) return -1;
+  return toWorkspace > fromWorkspace ? 1 : -1;
+}
+
 @immutable
 class DesktopWorkspaceTransition {
   const DesktopWorkspaceTransition({
     required this.monitorId,
     required this.fromWorkspace,
     required this.toWorkspace,
+    required this.direction,
     required this.serial,
     this.retainedExits = const <int, DesktopWorkspaceTransition>{},
   });
@@ -768,6 +782,9 @@ class DesktopWorkspaceTransition {
   final int monitorId;
   final int fromWorkspace;
   final int toWorkspace;
+
+  /// +1 when moving to the next workspace, -1 when moving to the previous.
+  final int direction;
   final int serial;
 
   /// Earlier departures still on screen during a burst of workspace changes.
@@ -778,8 +795,72 @@ class DesktopWorkspaceTransition {
       workspaceId == fromWorkspace || workspaceId == toWorkspace
       ? this
       : retainedExits[workspaceId];
+}
 
-  int get direction => toWorkspace >= fromWorkspace ? 1 : -1;
+/// An interactive workspace swipe under the user's fingers or settling after
+/// release. Both [fromWorkspace] and [toWorkspace] stay presented while it
+/// exists; [progress] moves from 0 at the source to 1 at the target.
+@immutable
+class DesktopWorkspaceSwipe {
+  const DesktopWorkspaceSwipe({
+    required this.monitorId,
+    required this.fromWorkspace,
+    required this.toWorkspace,
+    required this.progress,
+    required this.direction,
+    required this.serial,
+    this.settling = false,
+    this.commit = false,
+  });
+
+  final int monitorId;
+  final int fromWorkspace;
+  final int toWorkspace;
+  final double progress;
+
+  /// +1 when the target is the next workspace, -1 for the previous one.
+  final int direction;
+  final int serial;
+
+  /// The fingers lifted; the shell now settles toward [settleTarget].
+  final bool settling;
+
+  /// Whether a settling swipe commits to [toWorkspace].
+  final bool commit;
+
+  double get settleTarget => commit ? 1.0 : 0.0;
+
+  bool matchesWorkspace(int workspaceId) =>
+      workspaceId == fromWorkspace || workspaceId == toWorkspace;
+
+  DesktopWorkspaceSwipe copyWith({
+    double? progress,
+    bool? settling,
+    bool? commit,
+  }) {
+    return DesktopWorkspaceSwipe(
+      monitorId: monitorId,
+      fromWorkspace: fromWorkspace,
+      toWorkspace: toWorkspace,
+      progress: progress ?? this.progress,
+      direction: direction,
+      serial: serial,
+      settling: settling ?? this.settling,
+      commit: commit ?? this.commit,
+    );
+  }
+}
+
+/// How long a released swipe takes to settle from [progress] to its target.
+Duration desktopWorkspaceSwipeSettleDuration(
+  Duration base,
+  double progress,
+  bool commit,
+) {
+  if (base == Duration.zero) return Duration.zero;
+  final target = commit ? 1.0 : 0.0;
+  final remaining = (target - progress).abs().clamp(0.25, 1.0);
+  return Duration(microseconds: (base.inMicroseconds * remaining).round());
 }
 
 /// Flutter's canonical live placement for one native window.
@@ -984,9 +1065,12 @@ class DesktopWorkspaceState {
     Map<int, int> activeWorkspaces = const <int, int>{},
     Map<int, DesktopWorkspaceTransition> workspaceTransitions =
         const <int, DesktopWorkspaceTransition>{},
+    Map<int, DesktopWorkspaceSwipe> workspaceSwipes =
+        const <int, DesktopWorkspaceSwipe>{},
   }) : placements = Map.unmodifiable(placements),
        activeWorkspaces = Map.unmodifiable(activeWorkspaces),
-       workspaceTransitions = Map.unmodifiable(workspaceTransitions);
+       workspaceTransitions = Map.unmodifiable(workspaceTransitions),
+       workspaceSwipes = Map.unmodifiable(workspaceSwipes);
 
   const DesktopWorkspaceState._({
     required this.placements,
@@ -999,6 +1083,7 @@ class DesktopWorkspaceState {
     required this.workspaceCount,
     required this.activeWorkspaces,
     required this.workspaceTransitions,
+    required this.workspaceSwipes,
   });
 
   factory DesktopWorkspaceState.initial() {
@@ -1022,6 +1107,7 @@ class DesktopWorkspaceState {
   final int workspaceCount;
   final Map<int, int> activeWorkspaces;
   final Map<int, DesktopWorkspaceTransition> workspaceTransitions;
+  final Map<int, DesktopWorkspaceSwipe> workspaceSwipes;
 
   bool get launcherOpen => panel == DesktopPanel.launcher;
   bool get dashboardOpen => panel == DesktopPanel.dashboard;
@@ -1042,8 +1128,16 @@ class DesktopWorkspaceState {
       return true;
     }
     final transition = workspaceTransitions[placement.monitorId];
-    return transition?.forWorkspace(placement.workspaceId) != null;
+    if (transition?.forWorkspace(placement.workspaceId) != null) {
+      return true;
+    }
+    final swipe = workspaceSwipes[placement.monitorId];
+    return swipe != null && swipe.matchesWorkspace(placement.workspaceId);
   }
+
+  bool workspaceChangingFor(int monitorId) =>
+      workspaceTransitions[monitorId] != null ||
+      workspaceSwipes[monitorId] != null;
 
   bool isInOverview(int objectId) => overview?.contains(objectId) ?? false;
 
@@ -1081,6 +1175,7 @@ class DesktopWorkspaceState {
       workspaceCount: workspaceCount,
       activeWorkspaces: activeWorkspaces,
       workspaceTransitions: workspaceTransitions,
+      workspaceSwipes: workspaceSwipes,
     );
   }
 
@@ -1095,6 +1190,7 @@ class DesktopWorkspaceState {
     int? workspaceCount,
     Map<int, int>? activeWorkspaces,
     Map<int, DesktopWorkspaceTransition>? workspaceTransitions,
+    Map<int, DesktopWorkspaceSwipe>? workspaceSwipes,
   }) {
     return DesktopWorkspaceState._(
       placements: placements == null || identical(placements, this.placements)
@@ -1125,6 +1221,11 @@ class DesktopWorkspaceState {
               identical(workspaceTransitions, this.workspaceTransitions)
           ? this.workspaceTransitions
           : Map.unmodifiable(workspaceTransitions),
+      workspaceSwipes:
+          workspaceSwipes == null ||
+              identical(workspaceSwipes, this.workspaceSwipes)
+          ? this.workspaceSwipes
+          : Map.unmodifiable(workspaceSwipes),
     );
   }
 }
@@ -1149,6 +1250,10 @@ bool desktopWorkspaceHasSameSceneStructure(
       left.workspaceCount != right.workspaceCount ||
       !mapEquals(left.activeWorkspaces, right.activeWorkspaces) ||
       !mapEquals(left.workspaceTransitions, right.workspaceTransitions) ||
+      !_workspaceSwipesHaveSameStructure(
+        left.workspaceSwipes,
+        right.workspaceSwipes,
+      ) ||
       !identical(left.overview, right.overview) ||
       left.placements.length != right.placements.length) {
     return false;
@@ -1160,6 +1265,23 @@ bool desktopWorkspaceHasSameSceneStructure(
     final other = right.placements[entry.key];
     if (other == null ||
         !_desktopPlacementHasSameSceneStructure(entry.value, other)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _workspaceSwipesHaveSameStructure(
+  Map<int, DesktopWorkspaceSwipe> left,
+  Map<int, DesktopWorkspaceSwipe> right,
+) {
+  if (left.length != right.length) return false;
+  for (final entry in left.entries) {
+    final other = right[entry.key];
+    if (other == null ||
+        other.fromWorkspace != entry.value.fromWorkspace ||
+        other.toWorkspace != entry.value.toWorkspace ||
+        other.serial != entry.value.serial) {
       return false;
     }
   }

@@ -43,7 +43,7 @@ use super::super::native_shortcut::{
 };
 use super::super::output_policy::is_internal_panel;
 use super::super::settings::KeyboardSettings;
-use super::super::settings::{MouseSettings, TouchpadSettings};
+use super::super::settings::{MouseSettings, TouchpadSettings, WorkspaceSwitchingOrientation};
 use super::super::window_grab::{
     LocalFlutterWindowGrab, MoveSurfaceGrab, ResizeEdges, ResizeSurfaceGrab, TileMoveGrab,
     TileResizeGrab,
@@ -51,6 +51,11 @@ use super::super::window_grab::{
 use super::super::window_layout::{LayoutDirection, LayoutResizeEdges};
 use super::super::wire::{
     InputLayoutSnapshot, InputWindowRegion, WindowPlacementChange, WindowPlacementPhase,
+    WorkspaceSwipeUpdate,
+};
+use super::super::workspace_swipe::WorkspaceSwipe;
+use super::super::touchpad_gestures::{
+    HorizontalScrollDirections, SwipeDirections, TouchpadGestureEvent, WorkspaceSwipeDirections,
 };
 use super::super::{
     RuntimeState, V120_UNITS_PER_WHEEL_STEP, WHEEL_ANGLE_PER_STEP, logical_axis_scroll_delta,
@@ -2258,6 +2263,7 @@ fn process_touchpad_gesture_event(
             if state.touchpad_gestures.reset() {
                 finish_horizontal_layout_scroll(state, true, None);
             }
+            cancel_interactive_workspace_swipe(state);
             state.native_escape_shortcut.cancel_gestures();
             return Some(false);
         }
@@ -2267,11 +2273,11 @@ fn process_touchpad_gesture_event(
     let gesture_event = match event {
         InputEvent::GestureSwipeBegin { event } => {
             let device = event.device();
-            let horizontal_scroll_directions = swipe_scroll_directions(state, None);
+            let directions = swipe_directions(state, None);
             state.touchpad_gestures.begin_swipe(
                 device.sysname(),
                 event.fingers(),
-                horizontal_scroll_directions,
+                directions,
             );
             None
         }
@@ -2301,8 +2307,7 @@ fn process_touchpad_gesture_event(
 fn swipe_scroll_directions(
     state: &RuntimeState,
     position: Option<Point<f64, Logical>>,
-) -> super::super::touchpad_gestures::HorizontalScrollDirections {
-    use super::super::touchpad_gestures::HorizontalScrollDirections;
+) -> HorizontalScrollDirections {
     let scrolling_layout = state
         .wayland
         .as_ref()
@@ -2322,20 +2327,72 @@ fn swipe_scroll_directions(
     }
 }
 
+pub(super) fn swipe_directions(
+    state: &RuntimeState,
+    position: Option<Point<f64, Logical>>,
+) -> SwipeDirections {
+    SwipeDirections {
+        horizontal_scroll: swipe_scroll_directions(state, position),
+        workspace_swipe_three: workspace_swipe_directions(state, 3),
+        workspace_swipe_four: workspace_swipe_directions(state, 4),
+    }
+}
+
+fn workspace_swipe_directions(state: &RuntimeState, fingers: u32) -> WorkspaceSwipeDirections {
+    let Some(frontend) = state.wayland.as_ref() else {
+        return WorkspaceSwipeDirections::default();
+    };
+    if !frontend.workspaces_enabled() || frontend.workspace_count() < 2 {
+        return WorkspaceSwipeDirections::default();
+    }
+    let delta = |gesture: ShortcutGesture| -> i8 {
+        if state
+            .native_escape_shortcut
+            .gesture_invokes(gesture, ShortcutAction::NextWorkspace)
+        {
+            1
+        } else if state
+            .native_escape_shortcut
+            .gesture_invokes(gesture, ShortcutAction::PreviousWorkspace)
+        {
+            -1
+        } else {
+            0
+        }
+    };
+    let (up, down, left, right) = match fingers {
+        3 => (
+            ShortcutGesture::ThreeFingerSwipeUp,
+            ShortcutGesture::ThreeFingerSwipeDown,
+            ShortcutGesture::ThreeFingerSwipeLeft,
+            ShortcutGesture::ThreeFingerSwipeRight,
+        ),
+        4 => (
+            ShortcutGesture::FourFingerSwipeUp,
+            ShortcutGesture::FourFingerSwipeDown,
+            ShortcutGesture::FourFingerSwipeLeft,
+            ShortcutGesture::FourFingerSwipeRight,
+        ),
+        _ => return WorkspaceSwipeDirections::default(),
+    };
+    WorkspaceSwipeDirections {
+        up: delta(up),
+        down: delta(down),
+        left: delta(left),
+        right: delta(right),
+    }
+}
+
 pub(super) fn dispatch_swipe_gesture(
     state: &mut RuntimeState,
-    gesture_event: super::super::touchpad_gestures::TouchpadGestureEvent,
+    gesture_event: TouchpadGestureEvent,
     position: Option<Point<f64, Logical>>,
 ) -> bool {
-    use super::super::touchpad_gestures::TouchpadGestureEvent;
-
     if state.secure_session_locked() {
-        if matches!(
-            gesture_event,
-            TouchpadGestureEvent::HorizontalScrollEnd { .. }
-        ) {
+        if matches!(gesture_event, TouchpadGestureEvent::HorizontalScrollEnd { .. }) {
             finish_horizontal_layout_scroll(state, true, None);
         }
+        cancel_interactive_workspace_swipe(state);
         state.native_escape_shortcut.cancel_gestures();
         return false;
     }
@@ -2357,6 +2414,17 @@ pub(super) fn dispatch_swipe_gesture(
         } => {
             return finish_horizontal_layout_scroll(state, cancelled, Some(projected_delta_x));
         }
+        TouchpadGestureEvent::WorkspaceSwipeBegin {
+            delta,
+            workspace_delta,
+        } => return begin_interactive_workspace_swipe(state, delta, workspace_delta, position),
+        TouchpadGestureEvent::WorkspaceSwipeUpdate { delta } => {
+            return update_interactive_workspace_swipe(state, delta);
+        }
+        TouchpadGestureEvent::WorkspaceSwipeEnd {
+            cancelled,
+            projected_delta,
+        } => return end_interactive_workspace_swipe(state, cancelled, projected_delta),
         TouchpadGestureEvent::Trigger(_)
         | TouchpadGestureEvent::Repeat(_)
         | TouchpadGestureEvent::End(_) => {}
@@ -2376,8 +2444,11 @@ pub(super) fn dispatch_swipe_gesture(
         }
         TouchpadGestureEvent::HorizontalScrollBegin { .. }
         | TouchpadGestureEvent::HorizontalScrollUpdate { .. }
-        | TouchpadGestureEvent::HorizontalScrollEnd { .. } => {
-            unreachable!("continuous scroll events return before shortcut dispatch")
+        | TouchpadGestureEvent::HorizontalScrollEnd { .. }
+        | TouchpadGestureEvent::WorkspaceSwipeBegin { .. }
+        | TouchpadGestureEvent::WorkspaceSwipeUpdate { .. }
+        | TouchpadGestureEvent::WorkspaceSwipeEnd { .. } => {
+            unreachable!("continuous gesture events return before shortcut dispatch")
         }
     };
     let handled = execute_shortcut_disposition_at(state, disposition, position);
@@ -2388,6 +2459,151 @@ pub(super) fn dispatch_swipe_gesture(
         );
     }
     handled
+}
+
+fn begin_interactive_workspace_swipe(
+    state: &mut RuntimeState,
+    initial_travel: f64,
+    workspace_delta: i8,
+    position: Option<Point<f64, Logical>>,
+) -> bool {
+    if state.workspace_swipe.is_some() {
+        cancel_interactive_workspace_swipe(state);
+    }
+    let Some(monitor_id) = prepare_shell_overlay_action(state, position) else {
+        return false;
+    };
+    let (from_workspace, to_workspace, extent) = {
+        let frontend = state.frontend();
+        if !frontend.workspaces_enabled() {
+            return false;
+        }
+        let Some(from_workspace) = frontend.active_workspace_for_monitor(monitor_id) else {
+            return false;
+        };
+        let Some(to_workspace) = frontend.adjacent_workspace(monitor_id, workspace_delta) else {
+            return false;
+        };
+        if from_workspace == to_workspace {
+            return false;
+        }
+        let Some(output) = frontend
+            .outputs
+            .iter()
+            .find(|output| i64::try_from(output.id.0).ok() == Some(monitor_id))
+        else {
+            return false;
+        };
+        let vertical = frontend.settings.workspace_settings().switching_orientation
+            == WorkspaceSwitchingOrientation::Vertical;
+        let geometry = output.logical_geometry;
+        let extent = if vertical {
+            f64::from(geometry.size.h)
+        } else {
+            f64::from(geometry.size.w)
+        };
+        (from_workspace, to_workspace, extent)
+    };
+    let Some(swipe) = WorkspaceSwipe::begin(
+        monitor_id,
+        from_workspace,
+        to_workspace,
+        extent,
+        initial_travel,
+    ) else {
+        return false;
+    };
+    let progress = swipe.progress;
+    state.workspace_swipe = Some(swipe);
+    state.queue_workspace_swipe(WorkspaceSwipeUpdate {
+        monitor_id,
+        from_workspace,
+        to_workspace,
+        progress,
+        ended: false,
+        commit: false,
+    });
+    state.scene_sync.mark_dirty();
+    info!(
+        monitor_id,
+        from_workspace, to_workspace, "began interactive workspace swipe"
+    );
+    true
+}
+
+fn update_interactive_workspace_swipe(state: &mut RuntimeState, delta: f64) -> bool {
+    let (monitor_id, from_workspace, to_workspace, progress) = {
+        let Some(swipe) = state.workspace_swipe.as_mut() else {
+            return false;
+        };
+        let progress = swipe.update(delta);
+        (
+            swipe.monitor_id,
+            swipe.from_workspace,
+            swipe.to_workspace,
+            progress,
+        )
+    };
+    state.queue_workspace_swipe(WorkspaceSwipeUpdate {
+        monitor_id,
+        from_workspace,
+        to_workspace,
+        progress,
+        ended: false,
+        commit: false,
+    });
+    state.scene_sync.mark_dirty();
+    true
+}
+
+fn end_interactive_workspace_swipe(
+    state: &mut RuntimeState,
+    cancelled: bool,
+    projected_travel: f64,
+) -> bool {
+    let Some(swipe) = state.workspace_swipe.take() else {
+        return false;
+    };
+    let commit = swipe.commits_on_release(cancelled, projected_travel)
+        && super::window_management::switch_monitor_workspace(
+            state,
+            swipe.monitor_id,
+            swipe.to_workspace,
+        );
+    state.queue_workspace_swipe(WorkspaceSwipeUpdate {
+        monitor_id: swipe.monitor_id,
+        from_workspace: swipe.from_workspace,
+        to_workspace: swipe.to_workspace,
+        progress: swipe.progress,
+        ended: true,
+        commit,
+    });
+    state.scene_sync.mark_dirty();
+    info!(
+        monitor_id = swipe.monitor_id,
+        from_workspace = swipe.from_workspace,
+        to_workspace = swipe.to_workspace,
+        progress = swipe.progress,
+        commit,
+        "ended interactive workspace swipe"
+    );
+    true
+}
+
+fn cancel_interactive_workspace_swipe(state: &mut RuntimeState) -> bool {
+    let Some(swipe) = state.workspace_swipe.take() else {
+        return false;
+    };
+    state.queue_workspace_swipe(WorkspaceSwipeUpdate {
+        monitor_id: swipe.monitor_id,
+        from_workspace: swipe.from_workspace,
+        to_workspace: swipe.to_workspace,
+        progress: swipe.progress,
+        ended: true,
+        commit: false,
+    });
+    state.scene_sync.mark_dirty();
+    true
 }
 
 fn update_horizontal_layout_scroll(state: &mut RuntimeState, delta_x: f64) -> bool {
@@ -2871,6 +3087,7 @@ fn reset_input_devices(state: &mut RuntimeState, reset: InputDeviceReset) {
         if state.touchpad_gestures.reset() {
             finish_horizontal_layout_scroll(state, true, None);
         }
+        cancel_interactive_workspace_swipe(state);
         state.native_escape_shortcut.cancel_gestures();
     }
     state

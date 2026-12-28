@@ -48,6 +48,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   Timer? _windowSwitcherHoldTimer;
   Timer? _windowSwitcherCleanupTimer;
   final Map<int, Timer> _workspaceTransitionTimers = <int, Timer>{};
+  final Map<int, Timer> _workspaceSwipeTimers = <int, Timer>{};
   // Rust only focuses windows on a visible workspace. Activating one on
   // another workspace first switches there, then completes once the
   // compositor reports the new active workspace.
@@ -208,6 +209,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       timer.cancel();
     }
     _workspaceTransitionTimers.clear();
+    for (final timer in _workspaceSwipeTimers.values) {
+      timer.cancel();
+    }
+    _workspaceSwipeTimers.clear();
     _pendingWorkspaceRequestTimer?.cancel();
     unawaited(_shellActionSubscription.cancel());
     _applicationSearchFocusNode.dispose();
@@ -276,7 +281,73 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         if (monitorId != null && workspaceId != null) {
           _workspaceChanged(monitorId, workspaceId);
         }
+      case DenialShellAction.workspaceSwipe:
+        final monitorId = event.monitorId;
+        final fromWorkspace = event.fromWorkspace;
+        final toWorkspace = event.workspaceId;
+        if (monitorId != null && fromWorkspace != null && toWorkspace != null) {
+          _workspaceSwipeChanged(event, monitorId, fromWorkspace, toWorkspace);
+        }
     }
+  }
+
+  void _workspaceSwipeChanged(
+    DenialShellActionEvent event,
+    int monitorId,
+    int fromWorkspace,
+    int toWorkspace,
+  ) {
+    final controller = ref.read(desktopWorkspaceProvider.notifier);
+    final progress = event.progress.isFinite
+        ? event.progress.clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    if (!event.workspaceSwipeEnded) {
+      _workspaceSwipeTimers.remove(monitorId)?.cancel();
+      controller.updateWorkspaceSwipe(
+        monitorId: monitorId,
+        fromWorkspace: fromWorkspace,
+        toWorkspace: toWorkspace,
+        progress: progress,
+      );
+      return;
+    }
+    final current = ref
+        .read(desktopWorkspaceProvider)
+        .workspaceSwipes[monitorId];
+    if (current == null || !current.settling) {
+      controller.updateWorkspaceSwipe(
+        monitorId: monitorId,
+        fromWorkspace: fromWorkspace,
+        toWorkspace: toWorkspace,
+        progress: progress,
+      );
+    }
+    final swipe = ref.read(desktopWorkspaceProvider).workspaceSwipes[monitorId];
+    if (swipe == null || swipe.settling) {
+      return;
+    }
+    final commit = event.workspaceSwipeCommit;
+    controller.finishWorkspaceSwipe(
+      monitorId: monitorId,
+      serial: swipe.serial,
+      commit: commit,
+    );
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = desktopWorkspaceSwipeSettleDuration(
+      reduceMotion ? Duration.zero : Motion.workspaceSwitch,
+      swipe.progress,
+      commit,
+    );
+    _workspaceSwipeTimers.remove(monitorId)?.cancel();
+    final clearAfter = duration == Duration.zero
+        ? Duration.zero
+        : duration + const Duration(milliseconds: 32);
+    _workspaceSwipeTimers[monitorId] = Timer(clearAfter, () {
+      _workspaceSwipeTimers.remove(monitorId);
+      if (mounted) {
+        controller.clearWorkspaceSwipe(monitorId, swipe.serial);
+      }
+    });
   }
 
   void _workspaceChanged(int monitorId, int workspaceId) {

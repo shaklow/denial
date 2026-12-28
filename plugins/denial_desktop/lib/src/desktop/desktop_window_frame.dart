@@ -403,6 +403,13 @@ class DesktopWindowFrame extends ConsumerWidget {
         (state) => state.workspaceTransitions[this.placement.monitorId],
       ),
     );
+    final workspaceSwipe = ref.watch(
+      desktopWorkspaceProvider.select(
+        (state) => state.workspaceSwipes[this.placement.monitorId],
+      ),
+    );
+    final workspaceChanging =
+        workspaceTransition != null || workspaceSwipe != null;
     final workspaceSwitchingOrientation = ref.watch(
       shellSettingsProvider.select(
         (settings) => settings.layout.workspaceSwitchingOrientation,
@@ -446,7 +453,7 @@ class DesktopWindowFrame extends ConsumerWidget {
         windowLayout: windowLayout,
         placement: placement,
         transformed: transformed || minimized,
-        workspaceChanging: workspaceTransition != null,
+        workspaceChanging: workspaceChanging,
       ),
     );
     final frame = desktopPixelAlignedWindowFrame(
@@ -543,6 +550,7 @@ class DesktopWindowFrame extends ConsumerWidget {
       child: DesktopWorkspaceWindowTransition(
         placement: placement,
         transition: workspaceTransition,
+        swipe: workspaceSwipe,
         orientation: workspaceSwitchingOrientation,
         outputRect: outputRect,
         devicePixelRatio: devicePixelRatio,
@@ -563,8 +571,7 @@ class DesktopWindowFrame extends ConsumerWidget {
               overview: overview || overviewDeparting,
               switching: switching,
               minimized: placement.minimized,
-              hasWorkspaceTransition:
-                  workspaceTransition != null && !placement.minimized,
+              hasWorkspaceTransition: workspaceChanging && !placement.minimized,
             ),
             child: IgnorePointer(
               ignoring:
@@ -780,6 +787,7 @@ class DesktopWorkspaceWindowTransition extends StatefulWidget {
     super.key,
     required this.placement,
     required this.transition,
+    this.swipe,
     required this.orientation,
     required this.outputRect,
     required this.duration,
@@ -790,6 +798,7 @@ class DesktopWorkspaceWindowTransition extends StatefulWidget {
 
   final DesktopWindowPlacement placement;
   final DesktopWorkspaceTransition? transition;
+  final DesktopWorkspaceSwipe? swipe;
   final WorkspaceSwitchingOrientation orientation;
   final Rect? outputRect;
   final Duration duration;
@@ -815,8 +824,17 @@ class _DesktopWorkspaceWindowTransitionState
   Offset _end = Offset.zero;
   Offset _distance = Offset.zero;
   bool _participates = false;
+  bool _interactive = false;
+  Offset _interactiveDistance = Offset.zero;
+  bool _interactiveEntering = false;
 
   Offset get _offset {
+    if (_interactive) {
+      final progress = _controller.value.clamp(0.0, 1.0).toDouble();
+      return _interactiveEntering
+          ? _interactiveDistance * (1.0 - progress)
+          : -_interactiveDistance * progress;
+    }
     if (!_participates) return Offset.zero;
     // Never leave interpolation residue in the settled window transform.
     if (_controller.isCompleted) return _end;
@@ -849,12 +867,7 @@ class _DesktopWorkspaceWindowTransitionState
     final current = _offset;
     final wasParticipating = _participates;
     final placement = widget.placement;
-    // Older departures retain their original serial and ticker timeline while
-    // the latest incoming/outgoing pair can retarget from its current position.
-    final transition = widget.transition?.forWorkspace(placement.workspaceId);
-    final oldTransition = oldWidget?.transition?.forWorkspace(
-      oldWidget.placement.workspaceId,
-    );
+    final swipe = widget.swipe;
     final resolvedOutput = widget.outputRect;
     final vertical =
         widget.orientation == WorkspaceSwitchingOrientation.vertical;
@@ -867,6 +880,74 @@ class _DesktopWorkspaceWindowTransitionState
     final travel = outputExtent?.isFinite == true
         ? outputExtent!
         : fallbackExtent;
+    if (swipe != null &&
+        !placement.minimized &&
+        swipe.matchesWorkspace(placement.workspaceId)) {
+      final distance = vertical
+          ? Offset(0, swipe.direction * travel)
+          : Offset(swipe.direction * travel, 0);
+      final entering = placement.workspaceId == swipe.toWorkspace;
+      final oldSwipe = oldWidget?.swipe;
+      final sameSwipe =
+          _interactive &&
+          oldSwipe != null &&
+          oldSwipe.monitorId == swipe.monitorId &&
+          oldSwipe.fromWorkspace == swipe.fromWorkspace &&
+          oldSwipe.toWorkspace == swipe.toWorkspace &&
+          oldSwipe.serial == swipe.serial;
+      final geometryChanged =
+          _interactiveDistance != distance || _interactiveEntering != entering;
+      _participates = false;
+      _interactive = true;
+      _interactiveDistance = distance;
+      _interactiveEntering = entering;
+      _begin = _end = _distance = Offset.zero;
+      if (!swipe.settling) {
+        _controller.stop();
+        _controller.value = swipe.progress.clamp(0.0, 1.0).toDouble();
+      } else {
+        final target = swipe.settleTarget;
+        final settleStarted =
+            sameSwipe && oldSwipe != null && !oldSwipe.settling;
+        final commitChanged =
+            sameSwipe && oldSwipe != null && oldSwipe.commit != swipe.commit;
+        if (widget.duration == Duration.zero) {
+          _controller.stop();
+          _controller.value = target;
+        } else if (!sameSwipe ||
+            geometryChanged ||
+            settleStarted ||
+            commitChanged) {
+          final from =
+              (sameSwipe
+                      ? _controller.value.clamp(0.0, 1.0)
+                      : swipe.progress.clamp(0.0, 1.0))
+                  .toDouble();
+          _controller.stop();
+          _controller.value = from;
+          _controller.animateTo(
+            target,
+            duration: desktopWorkspaceSwipeSettleDuration(
+              widget.duration,
+              from,
+              swipe.commit,
+            ),
+            curve: Motion.standard,
+          );
+        }
+      }
+      _syncTranslation();
+      return;
+    }
+    _interactive = false;
+    _interactiveDistance = Offset.zero;
+    _interactiveEntering = false;
+    // Older departures retain their original serial and ticker timeline while
+    // the latest incoming/outgoing pair can retarget from its current position.
+    final transition = widget.transition?.forWorkspace(placement.workspaceId);
+    final oldTransition = oldWidget?.transition?.forWorkspace(
+      oldWidget.placement.workspaceId,
+    );
     _participates =
         !placement.minimized &&
         transition != null &&
@@ -930,13 +1011,14 @@ class _DesktopWorkspaceWindowTransitionState
       return translated;
     }
     final resolvedOutput = widget.outputRect;
+    final clipped = _participates || _interactive;
     return ClipRect(
-      clipper: _participates && resolvedOutput != null
+      clipper: clipped && resolvedOutput != null
           ? _WorkspaceOutputClipper(
               resolvedOutput.shift(-widget.placement.frame.topLeft),
             )
           : null,
-      clipBehavior: _participates && resolvedOutput != null
+      clipBehavior: clipped && resolvedOutput != null
           ? Clip.hardEdge
           : Clip.none,
       child: translated,

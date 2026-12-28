@@ -122,6 +122,8 @@ final class BridgeEventsClient {
           wire.ShellActionKind.OpenSettings => DenialShellAction.openSettings,
           wire.ShellActionKind.WorkspaceChanged =>
             DenialShellAction.workspaceChanged,
+          wire.ShellActionKind.WorkspaceSwipe =>
+            DenialShellAction.workspaceSwipe,
           wire.ShellActionKind.FocusLeft => DenialShellAction.focusLeft,
           wire.ShellActionKind.FocusRight => DenialShellAction.focusRight,
           wire.ShellActionKind.FocusUp => DenialShellAction.focusUp,
@@ -141,10 +143,26 @@ final class BridgeEventsClient {
               requestId: decoded.requestId,
               textureId: payload.textureId > 0 ? payload.textureId : null,
               workspaceId:
-                  payload.action == wire.ShellActionKind.WorkspaceChanged &&
+                  (payload.action == wire.ShellActionKind.WorkspaceChanged ||
+                          payload.action ==
+                              wire.ShellActionKind.WorkspaceSwipe) &&
                       payload.workspaceId > 0
                   ? payload.workspaceId
                   : null,
+              fromWorkspace:
+                  payload.action == wire.ShellActionKind.WorkspaceSwipe &&
+                      payload.fromWorkspace > 0
+                  ? payload.fromWorkspace
+                  : null,
+              progress: payload.action == wire.ShellActionKind.WorkspaceSwipe
+                  ? payload.progress
+                  : 0.0,
+              workspaceSwipeEnded:
+                  payload.action == wire.ShellActionKind.WorkspaceSwipe &&
+                  payload.workspaceSwipeEnded,
+              workspaceSwipeCommit:
+                  payload.action == wire.ShellActionKind.WorkspaceSwipe &&
+                  payload.workspaceSwipeCommit,
             ),
           );
         }

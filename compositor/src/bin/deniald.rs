@@ -162,6 +162,8 @@ use denial_window_layout as window_layout;
 mod window_placement_store;
 #[path = "deniald/wire.rs"]
 mod wire;
+#[path = "deniald/workspace_swipe.rs"]
+mod workspace_swipe;
 #[path = "deniald/x11_input_method.rs"]
 mod x11_input_method;
 #[path = "deniald/xcursor_sentinel.rs"]

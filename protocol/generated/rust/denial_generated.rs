@@ -1015,10 +1015,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 19;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 20;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 20] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 21] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -1039,6 +1039,7 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 20] = [
   ShellActionKind::FocusDown,
   ShellActionKind::ScreenshotCaptured,
   ShellActionKind::LockScreenEditor,
+  ShellActionKind::WorkspaceSwipe,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1066,9 +1067,10 @@ impl ShellActionKind {
   pub const FocusDown: Self = Self(17);
   pub const ScreenshotCaptured: Self = Self(18);
   pub const LockScreenEditor: Self = Self(19);
+  pub const WorkspaceSwipe: Self = Self(20);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 19;
+  pub const ENUM_MAX: u8 = 20;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -1090,6 +1092,7 @@ impl ShellActionKind {
     Self::FocusDown,
     Self::ScreenshotCaptured,
     Self::LockScreenEditor,
+    Self::WorkspaceSwipe,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1114,6 +1117,7 @@ impl ShellActionKind {
       Self::FocusDown => Some("FocusDown"),
       Self::ScreenshotCaptured => Some("ScreenshotCaptured"),
       Self::LockScreenEditor => Some("LockScreenEditor"),
+      Self::WorkspaceSwipe => Some("WorkspaceSwipe"),
       _ => None,
     }
   }
@@ -8666,6 +8670,10 @@ impl<'a> ShellAction<'a> {
   pub const VT_HAS_MONITOR_ID: flatbuffers::VOffsetT = 8;
   pub const VT_TEXTURE_ID: flatbuffers::VOffsetT = 10;
   pub const VT_WORKSPACE_ID: flatbuffers::VOffsetT = 12;
+  pub const VT_FROM_WORKSPACE: flatbuffers::VOffsetT = 14;
+  pub const VT_PROGRESS: flatbuffers::VOffsetT = 16;
+  pub const VT_WORKSPACE_SWIPE_ENDED: flatbuffers::VOffsetT = 18;
+  pub const VT_WORKSPACE_SWIPE_COMMIT: flatbuffers::VOffsetT = 20;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8677,9 +8685,13 @@ impl<'a> ShellAction<'a> {
     args: &'args ShellActionArgs
   ) -> flatbuffers::WIPOffset<ShellAction<'bldr>> {
     let mut builder = ShellActionBuilder::new(_fbb);
+    builder.add_progress(args.progress);
     builder.add_texture_id(args.texture_id);
     builder.add_monitor_id(args.monitor_id);
+    builder.add_from_workspace(args.from_workspace);
     builder.add_workspace_id(args.workspace_id);
+    builder.add_workspace_swipe_commit(args.workspace_swipe_commit);
+    builder.add_workspace_swipe_ended(args.workspace_swipe_ended);
     builder.add_has_monitor_id(args.has_monitor_id);
     builder.add_action(args.action);
     builder.finish()
@@ -8721,6 +8733,34 @@ impl<'a> ShellAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u32>(ShellAction::VT_WORKSPACE_ID, Some(1)).unwrap()}
   }
+  #[inline]
+  pub fn from_workspace(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(ShellAction::VT_FROM_WORKSPACE, Some(1)).unwrap()}
+  }
+  #[inline]
+  pub fn progress(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(ShellAction::VT_PROGRESS, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn workspace_swipe_ended(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ShellAction::VT_WORKSPACE_SWIPE_ENDED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn workspace_swipe_commit(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ShellAction::VT_WORKSPACE_SWIPE_COMMIT, Some(false)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for ShellAction<'_> {
@@ -8735,6 +8775,10 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<bool>("has_monitor_id", Self::VT_HAS_MONITOR_ID, false)?
      .visit_field::<i64>("texture_id", Self::VT_TEXTURE_ID, false)?
      .visit_field::<u32>("workspace_id", Self::VT_WORKSPACE_ID, false)?
+     .visit_field::<u32>("from_workspace", Self::VT_FROM_WORKSPACE, false)?
+     .visit_field::<f64>("progress", Self::VT_PROGRESS, false)?
+     .visit_field::<bool>("workspace_swipe_ended", Self::VT_WORKSPACE_SWIPE_ENDED, false)?
+     .visit_field::<bool>("workspace_swipe_commit", Self::VT_WORKSPACE_SWIPE_COMMIT, false)?
      .finish();
     Ok(())
   }
@@ -8745,6 +8789,10 @@ pub struct ShellActionArgs {
     pub has_monitor_id: bool,
     pub texture_id: i64,
     pub workspace_id: u32,
+    pub from_workspace: u32,
+    pub progress: f64,
+    pub workspace_swipe_ended: bool,
+    pub workspace_swipe_commit: bool,
 }
 impl<'a> Default for ShellActionArgs {
   #[inline]
@@ -8755,6 +8803,10 @@ impl<'a> Default for ShellActionArgs {
       has_monitor_id: false,
       texture_id: 0,
       workspace_id: 1,
+      from_workspace: 1,
+      progress: 0.0,
+      workspace_swipe_ended: false,
+      workspace_swipe_commit: false,
     }
   }
 }
@@ -8785,6 +8837,22 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<u32>(ShellAction::VT_WORKSPACE_ID, workspace_id, 1);
   }
   #[inline]
+  pub fn add_from_workspace(&mut self, from_workspace: u32) {
+    self.fbb_.push_slot::<u32>(ShellAction::VT_FROM_WORKSPACE, from_workspace, 1);
+  }
+  #[inline]
+  pub fn add_progress(&mut self, progress: f64) {
+    self.fbb_.push_slot::<f64>(ShellAction::VT_PROGRESS, progress, 0.0);
+  }
+  #[inline]
+  pub fn add_workspace_swipe_ended(&mut self, workspace_swipe_ended: bool) {
+    self.fbb_.push_slot::<bool>(ShellAction::VT_WORKSPACE_SWIPE_ENDED, workspace_swipe_ended, false);
+  }
+  #[inline]
+  pub fn add_workspace_swipe_commit(&mut self, workspace_swipe_commit: bool) {
+    self.fbb_.push_slot::<bool>(ShellAction::VT_WORKSPACE_SWIPE_COMMIT, workspace_swipe_commit, false);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ShellActionBuilder {
@@ -8807,6 +8875,10 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("has_monitor_id", &self.has_monitor_id());
       ds.field("texture_id", &self.texture_id());
       ds.field("workspace_id", &self.workspace_id());
+      ds.field("from_workspace", &self.from_workspace());
+      ds.field("progress", &self.progress());
+      ds.field("workspace_swipe_ended", &self.workspace_swipe_ended());
+      ds.field("workspace_swipe_commit", &self.workspace_swipe_commit());
       ds.finish()
   }
 }

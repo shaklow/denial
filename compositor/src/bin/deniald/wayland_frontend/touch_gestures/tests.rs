@@ -1,4 +1,5 @@
 use super::super::super::native_shortcut::ShortcutGesture;
+use super::super::super::touchpad_gestures::{HorizontalScrollDirections, SwipeDirections};
 use super::*;
 
 fn target(in_move_corner: bool, geometry_locked: bool) -> TouchWindowTarget {
@@ -206,9 +207,12 @@ fn horizontal_window_navigation_ends_on_release_or_cancellation() {
 #[test]
 fn scrolling_layout_touch_streams_motion_before_release_and_then_settles() {
     let mut gestures = TouchGestureState::default();
-    gestures.set_swipe_directions(HorizontalScrollDirections {
-        left: true,
-        right: true,
+    gestures.set_swipe_directions(SwipeDirections {
+        horizontal_scroll: HorizontalScrollDirections {
+            left: true,
+            right: true,
+        },
+        ..SwipeDirections::default()
     });
     begin_desktop_swipe(&mut gestures);
     let mut events = Vec::new();
@@ -257,9 +261,12 @@ fn scrolling_layout_touch_streams_motion_before_release_and_then_settles() {
 #[test]
 fn scrolling_layout_touch_honors_enabled_directions_and_cancels_on_device_reset() {
     let mut gestures = TouchGestureState::default();
-    gestures.set_swipe_directions(HorizontalScrollDirections {
-        left: false,
-        right: true,
+    gestures.set_swipe_directions(SwipeDirections {
+        horizontal_scroll: HorizontalScrollDirections {
+            left: false,
+            right: true,
+        },
+        ..SwipeDirections::default()
     });
     begin_desktop_swipe(&mut gestures);
     assert!(move_three_contacts(&mut gestures, (-30.0, 0.0)).is_empty());

@@ -91,6 +91,7 @@ pub(super) fn synchronize_authentication_boundary(events: &mut RuntimeState) {
     events.frontend_mut().set_windows_covered(locked);
     if locked {
         events.pending_shell_actions.clear();
+        events.pending_workspace_swipe = None;
         events.plugin_actions.pending.clear();
     } else {
         events.home_unlock_pending |= super::authentication::home_key::take_unlocked();

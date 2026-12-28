@@ -428,6 +428,20 @@ impl FlutterRuntime {
         Ok(())
     }
 
+    pub fn send_workspace_swipe(
+        &mut self,
+        update: wire::WorkspaceSwipeUpdate,
+    ) -> Result<(), Box<dyn Error>> {
+        let engine = self
+            .host
+            .as_ref()
+            .expect("Flutter runtime is shutting down")
+            .engine();
+        let event = self.wire.encode_workspace_swipe(update)?;
+        engine.send_platform_message(wire::TO_FLUTTER_CHANNEL, event)?;
+        Ok(())
+    }
+
     pub fn set_active_workspaces(
         &mut self,
         workspaces: impl IntoIterator<Item = (i64, u8)>,

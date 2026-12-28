@@ -516,6 +516,7 @@ pub enum ShellAction {
     Wallpaper,
     OpenSettings,
     WorkspaceChanged,
+    WorkspaceSwipe,
     FocusLeft,
     FocusRight,
     FocusUp,
@@ -555,6 +556,7 @@ impl ShellAction {
             Self::Wallpaper => fb::ShellActionKind::Wallpaper,
             Self::OpenSettings => fb::ShellActionKind::OpenSettings,
             Self::WorkspaceChanged => fb::ShellActionKind::WorkspaceChanged,
+            Self::WorkspaceSwipe => fb::ShellActionKind::WorkspaceSwipe,
             Self::FocusLeft => fb::ShellActionKind::FocusLeft,
             Self::FocusRight => fb::ShellActionKind::FocusRight,
             Self::FocusUp => fb::ShellActionKind::FocusUp,
@@ -563,6 +565,17 @@ impl ShellAction {
             Self::LockScreenEditor => fb::ShellActionKind::LockScreenEditor,
         }
     }
+}
+
+/// One frame of an interactive workspace swipe, or its release.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorkspaceSwipeUpdate {
+    pub monitor_id: i64,
+    pub from_workspace: u8,
+    pub to_workspace: u8,
+    pub progress: f64,
+    pub ended: bool,
+    pub commit: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -544,6 +544,36 @@ impl WireBridge {
             workspace_id,
             0,
             None,
+            None,
+        )?;
+        Ok(self.outbound_builder.finished_data())
+    }
+
+    pub fn encode_workspace_swipe(
+        &mut self,
+        update: WorkspaceSwipeUpdate,
+    ) -> Result<&[u8], WireError> {
+        if update.monitor_id < 0
+            || !(1..=9).contains(&update.from_workspace)
+            || !(1..=9).contains(&update.to_workspace)
+            || update.from_workspace == update.to_workspace
+            || !update.progress.is_finite()
+            || !(0.0..=1.0).contains(&update.progress)
+            || (update.commit && !update.ended)
+        {
+            return Err(WireError::Identity);
+        }
+        let sequence = self.take_sequence();
+        self.outbound_builder.reset();
+        encode_shell_action(
+            &mut self.outbound_builder,
+            sequence,
+            ShellAction::WorkspaceSwipe,
+            Some(update.monitor_id),
+            Some(update.to_workspace),
+            0,
+            None,
+            Some(update),
         )?;
         Ok(self.outbound_builder.finished_data())
     }
@@ -577,6 +607,7 @@ impl WireBridge {
             None,
             request_id,
             texture_id,
+            None,
         )?;
         Ok(self.outbound_builder.finished_data())
     }
@@ -1393,6 +1424,7 @@ fn encode_shell_action(
     workspace_id: Option<u8>,
     request_id: u64,
     texture_id: Option<i64>,
+    workspace_swipe: Option<WorkspaceSwipeUpdate>,
 ) -> Result<(), WireError> {
     let action = fb::ShellAction::create(
         builder,
@@ -1402,6 +1434,10 @@ fn encode_shell_action(
             has_monitor_id: monitor_id.is_some(),
             texture_id: texture_id.unwrap_or(0),
             workspace_id: u32::from(workspace_id.unwrap_or(1)),
+            from_workspace: workspace_swipe.map_or(1, |update| u32::from(update.from_workspace)),
+            progress: workspace_swipe.map_or(0.0, |update| update.progress),
+            workspace_swipe_ended: workspace_swipe.is_some_and(|update| update.ended),
+            workspace_swipe_commit: workspace_swipe.is_some_and(|update| update.commit),
         },
     );
     let envelope = fb::Envelope::create(

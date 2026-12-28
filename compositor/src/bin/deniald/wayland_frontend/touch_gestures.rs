@@ -11,9 +11,7 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
 use super::super::RuntimeState;
-use super::super::touchpad_gestures::{
-    ActiveSwipe, HorizontalScrollDirections, TouchpadGestureEvent,
-};
+use super::super::touchpad_gestures::{ActiveSwipe, SwipeDirections, TouchpadGestureEvent};
 use super::super::window_grab::{TileMoveGrab, constrain_dimension};
 use super::super::window_layout::LayoutResizeEdges;
 use super::super::wire::{WindowGeometry, WindowPlacementChange, WindowPlacementPhase};
@@ -244,7 +242,7 @@ pub(super) struct TouchGestureState {
     placement_transform: Option<(u64, PlacementTransform)>,
     layout_move: Option<TileMoveGrab>,
     swipe: Option<ActiveSwipe>,
-    swipe_directions: HorizontalScrollDirections,
+    swipe_directions: SwipeDirections,
     last_timestamp_micros: u64,
 }
 
@@ -275,7 +273,7 @@ impl PlacementTransform {
 }
 
 impl TouchGestureState {
-    pub(super) fn set_swipe_directions(&mut self, directions: HorizontalScrollDirections) {
+    pub(super) fn set_swipe_directions(&mut self, directions: SwipeDirections) {
         self.swipe_directions = directions;
     }
 

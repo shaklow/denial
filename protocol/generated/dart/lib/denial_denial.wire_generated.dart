@@ -435,7 +435,8 @@ enum ShellActionKind {
   FocusUp(16),
   FocusDown(17),
   ScreenshotCaptured(18),
-  LockScreenEditor(19);
+  LockScreenEditor(19),
+  WorkspaceSwipe(20);
 
   final int value;
   const ShellActionKind(this.value);
@@ -462,6 +463,7 @@ enum ShellActionKind {
       case 17: return ShellActionKind.FocusDown;
       case 18: return ShellActionKind.ScreenshotCaptured;
       case 19: return ShellActionKind.LockScreenEditor;
+      case 20: return ShellActionKind.WorkspaceSwipe;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -470,7 +472,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 19;
+  static const int maxValue = 20;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
@@ -4424,10 +4426,14 @@ class ShellAction {
   bool get hasMonitorId => const fb.BoolReader().vTableGet(_bc, _bcOffset, 8, false);
   int get textureId => const fb.Int64Reader().vTableGet(_bc, _bcOffset, 10, 0);
   int get workspaceId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 12, 1);
+  int get fromWorkspace => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 14, 1);
+  double get progress => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 16, 0.0);
+  bool get workspaceSwipeEnded => const fb.BoolReader().vTableGet(_bc, _bcOffset, 18, false);
+  bool get workspaceSwipeCommit => const fb.BoolReader().vTableGet(_bc, _bcOffset, 20, false);
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, fromWorkspace: ${fromWorkspace}, progress: ${progress}, workspaceSwipeEnded: ${workspaceSwipeEnded}, workspaceSwipeCommit: ${workspaceSwipeCommit}}';
   }
 }
 
@@ -4445,7 +4451,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(9);
   }
 
   int addAction(ShellActionKind? action) {
@@ -4468,6 +4474,22 @@ class ShellActionBuilder {
     fbBuilder.addUint32(4, workspaceId);
     return fbBuilder.offset;
   }
+  int addFromWorkspace(int? fromWorkspace) {
+    fbBuilder.addUint32(5, fromWorkspace);
+    return fbBuilder.offset;
+  }
+  int addProgress(double? progress) {
+    fbBuilder.addFloat64(6, progress);
+    return fbBuilder.offset;
+  }
+  int addWorkspaceSwipeEnded(bool? workspaceSwipeEnded) {
+    fbBuilder.addBool(7, workspaceSwipeEnded);
+    return fbBuilder.offset;
+  }
+  int addWorkspaceSwipeCommit(bool? workspaceSwipeCommit) {
+    fbBuilder.addBool(8, workspaceSwipeCommit);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -4480,6 +4502,10 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final bool? _hasMonitorId;
   final int? _textureId;
   final int? _workspaceId;
+  final int? _fromWorkspace;
+  final double? _progress;
+  final bool? _workspaceSwipeEnded;
+  final bool? _workspaceSwipeCommit;
 
   ShellActionObjectBuilder({
     ShellActionKind? action,
@@ -4487,22 +4513,34 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     bool? hasMonitorId,
     int? textureId,
     int? workspaceId,
+    int? fromWorkspace,
+    double? progress,
+    bool? workspaceSwipeEnded,
+    bool? workspaceSwipeCommit,
   })
       : _action = action,
         _monitorId = monitorId,
         _hasMonitorId = hasMonitorId,
         _textureId = textureId,
-        _workspaceId = workspaceId;
+        _workspaceId = workspaceId,
+        _fromWorkspace = fromWorkspace,
+        _progress = progress,
+        _workspaceSwipeEnded = workspaceSwipeEnded,
+        _workspaceSwipeCommit = workspaceSwipeCommit;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(5);
+    fbBuilder.startTable(9);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
     fbBuilder.addInt64(3, _textureId);
     fbBuilder.addUint32(4, _workspaceId);
+    fbBuilder.addUint32(5, _fromWorkspace);
+    fbBuilder.addFloat64(6, _progress);
+    fbBuilder.addBool(7, _workspaceSwipeEnded);
+    fbBuilder.addBool(8, _workspaceSwipeCommit);
     return fbBuilder.endTable();
   }
 

@@ -287,8 +287,7 @@ class _DesktopInputLayoutPublisherState
           windowLayout: source.windowLayout,
           placement: placement,
           transformed: false,
-          workspaceChanging:
-              desktop.workspaceTransitions[placement.monitorId] != null,
+          workspaceChanging: desktop.workspaceChangingFor(placement.monitorId),
         ),
       );
     }

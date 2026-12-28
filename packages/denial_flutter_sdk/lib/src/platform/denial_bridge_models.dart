@@ -25,6 +25,9 @@ enum DenialShellAction {
 
   /// Settings asked for the tablet lock screen editor.
   lockScreenEditor,
+
+  /// Interactive workspace swipe progress or its release.
+  workspaceSwipe,
 }
 
 class DenialShellActionEvent {
@@ -34,6 +37,10 @@ class DenialShellActionEvent {
     required this.requestId,
     required this.textureId,
     required this.workspaceId,
+    this.fromWorkspace,
+    this.progress = 0.0,
+    this.workspaceSwipeEnded = false,
+    this.workspaceSwipeCommit = false,
   });
 
   final DenialShellAction action;
@@ -41,6 +48,18 @@ class DenialShellActionEvent {
   final int requestId;
   final int? textureId;
   final int? workspaceId;
+
+  /// WorkspaceSwipe only: the one-based source workspace.
+  final int? fromWorkspace;
+
+  /// WorkspaceSwipe only: progress from the source to the target, in 0..1.
+  final double progress;
+
+  /// WorkspaceSwipe only: false while fingers are down, true on release.
+  final bool workspaceSwipeEnded;
+
+  /// WorkspaceSwipeEnded only: whether to settle at the target or return.
+  final bool workspaceSwipeCommit;
 }
 
 // The bridge and services share these immutable snapshots without remapping.

@@ -119,8 +119,7 @@ class DesktopPopupSurfaceLayers extends StatelessWidget {
         );
         final workspaceChanging = ref.watch(
           desktopWorkspaceProvider.select(
-            (state) =>
-                state.workspaceTransitions[this.placement.monitorId] != null,
+            (state) => state.workspaceChangingFor(this.placement.monitorId),
           ),
         );
         // The popups show wherever their window does.

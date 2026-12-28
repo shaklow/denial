@@ -164,6 +164,18 @@ class _DesktopBenchmarkBindingState
             'retained_exits': t.retainedExits.length,
           },
       ],
+      'swipes': [
+        for (final s in workspace.workspaceSwipes.values)
+          {
+            'monitor_id': s.monitorId,
+            'from': s.fromWorkspace,
+            'to': s.toWorkspace,
+            'progress': s.progress,
+            'settling': s.settling,
+            'commit': s.commit,
+            'serial': s.serial,
+          },
+      ],
       'windows': [
         for (final w in shell.openAppWindows)
           {

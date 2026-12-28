@@ -1,0 +1,122 @@
+name: Workspace swipe checks
+
+on:
+  push:
+    branches:
+      - workspace-swipe
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workspace-swipe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wire-and-dart:
+    name: Wire generation and Dart formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build flatc 25.9.23
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends cmake g++ make curl unzip
+          curl -sSL \
+            https://github.com/google/flatbuffers/archive/refs/tags/v25.9.23.tar.gz \
+            -o /tmp/flatbuffers.tar.gz
+          mkdir -p /tmp/flatbuffers
+          tar -xzf /tmp/flatbuffers.tar.gz -C /tmp/flatbuffers --strip-components=1
+          cmake -S /tmp/flatbuffers -B /tmp/flatbuffers/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFLATBUFFERS_BUILD_TESTS=OFF \
+            -DFLATBUFFERS_BUILD_FLATLIB=OFF \
+            -DFLATBUFFERS_BUILD_FLATHASH=OFF \
+            -DFLATBUFFERS_BUILD_GRPCTEST=OFF \
+            -DFLATBUFFERS_BUILD_SHAREDLIB=OFF
+          cmake --build /tmp/flatbuffers/build --target flatc -j"$(nproc)"
+
+      - name: Verify committed wire bindings
+        shell: bash
+        run: FLATC=/tmp/flatbuffers/build/flatc tools/generate-denial-wire --check
+
+      - name: Install Dart SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL \
+            https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/sdk/dartsdk-linux-x64-release.zip \
+            -o /tmp/dart-sdk.zip
+          unzip -q /tmp/dart-sdk.zip -d /tmp
+
+      - name: Check Dart formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          dart=/tmp/dart-sdk/bin/dart
+          "$dart" format --output=none --set-exit-if-changed \
+            packages/denial_sdk/lib \
+            packages/denial_sdk/example \
+            packages/denial_sdk/test \
+            packages/denial_flutter_sdk/lib \
+            plugins/denial_top_bar/lib \
+            plugins/denial_desktop/lib \
+            plugins/denial_launcher/lib \
+            plugins/denial_clock/lib \
+            plugins/denial_clock/ui/lib \
+            plugins/denial_pets/lib \
+            plugins/denial_mix/lib
+
+  compositor:
+    name: Compositor check and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        shell: bash
+        run: >-
+          pacman -Syu --needed --noconfirm
+          git pkgconf rust
+          wayland libinput libxkbcommon
+          mesa libglvnd systemd-libs pam polkit dbus seatd libei
+          libdisplay-info libdrm alsa-lib libpulse
+          clang llvm-libs
+
+      - name: Check out the pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cargo check deniald
+        shell: bash
+        working-directory: compositor
+        run: >-
+          cargo check --locked --no-default-features --features flutter
+          --bin deniald
+
+      - name: Run workspace swipe and wire tests
+        shell: bash
+        working-directory: compositor
+        run: |
+          set -euo pipefail
+          cargo test --locked --no-default-features --features flutter \
+            --bin deniald -- touchpad_gestures::tests
+          cargo test --locked --no-default-features --features flutter \
+            --bin deniald -- workspace_swipe::tests
+          cargo test --locked --no-default-features --features flutter \
+            --bin deniald -- wire::tests
+          cargo test --locked --no-default-features --features flutter \
+            --bin deniald -- input_deck::gestures::tests
+          cargo test --locked --no-default-features --features flutter \
+            --bin deniald -- wayland_frontend::touch_gestures::tests

@@ -56,6 +56,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
   Set<int> _localFlutterWindowIds = const <int>{};
   Map<int, int> _transientParentObjectIds = const <int, int>{};
   int _workspaceTransitionSerial = 0;
+  int _workspaceSwipeSerial = 0;
 
   void syncWorkspaceConfiguration({
     required bool enabled,
@@ -87,12 +88,92 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       workspaceCount: safeCount,
       activeWorkspaces: active,
       workspaceTransitions: const <int, DesktopWorkspaceTransition>{},
+      workspaceSwipes: const <int, DesktopWorkspaceSwipe>{},
       // A workspace overview already shows every workspace, so a new active
       // workspace only moves its highlight. Changing their number does not.
       clearOverview:
           state.overviewActive &&
           (structureChanged || state.overview!.workspaces == null),
     );
+  }
+
+  /// Starts or advances an interactive workspace swipe. The active workspace
+  /// stays on the source until the compositor commits the release.
+  void updateWorkspaceSwipe({
+    required int monitorId,
+    required int fromWorkspace,
+    required int toWorkspace,
+    required double progress,
+  }) {
+    if (!state.workspacesEnabled ||
+        fromWorkspace < 1 ||
+        fromWorkspace > state.workspaceCount ||
+        toWorkspace < 1 ||
+        toWorkspace > state.workspaceCount ||
+        fromWorkspace == toWorkspace ||
+        !progress.isFinite) {
+      return;
+    }
+    final clamped = progress.clamp(0.0, 1.0).toDouble();
+    final existing = state.workspaceSwipes[monitorId];
+    final DesktopWorkspaceSwipe swipe;
+    if (existing != null &&
+        existing.fromWorkspace == fromWorkspace &&
+        existing.toWorkspace == toWorkspace &&
+        !existing.settling) {
+      swipe = existing.copyWith(progress: clamped);
+    } else {
+      swipe = DesktopWorkspaceSwipe(
+        monitorId: monitorId,
+        fromWorkspace: fromWorkspace,
+        toWorkspace: toWorkspace,
+        progress: clamped,
+        direction: desktopWorkspaceDirection(
+          fromWorkspace,
+          toWorkspace,
+          state.workspaceCount,
+        ),
+        serial: ++_workspaceSwipeSerial,
+      );
+    }
+    final swipes = Map<int, DesktopWorkspaceSwipe>.of(state.workspaceSwipes)
+      ..[monitorId] = swipe;
+    Map<int, DesktopWorkspaceTransition>? transitions;
+    if (state.workspaceTransitions.containsKey(monitorId)) {
+      transitions = Map<int, DesktopWorkspaceTransition>.of(
+        state.workspaceTransitions,
+      )..remove(monitorId);
+    }
+    state = state.copyWith(
+      workspaceSwipes: swipes,
+      workspaceTransitions: transitions,
+    );
+  }
+
+  /// The fingers lifted: settle from the current progress to the target or
+  /// back to the source.
+  void finishWorkspaceSwipe({
+    required int monitorId,
+    required int serial,
+    required bool commit,
+  }) {
+    final swipe = state.workspaceSwipes[monitorId];
+    if (swipe == null || swipe.serial != serial || swipe.settling) {
+      return;
+    }
+    final swipes = Map<int, DesktopWorkspaceSwipe>.of(state.workspaceSwipes)
+      ..[monitorId] = swipe.copyWith(settling: true, commit: commit);
+    state = state.copyWith(workspaceSwipes: swipes);
+  }
+
+  void clearWorkspaceSwipe(int monitorId, int serial) {
+    final swipe = state.workspaceSwipes[monitorId];
+    if (swipe == null || swipe.serial != serial) {
+      return;
+    }
+    final swipes = Map<int, DesktopWorkspaceSwipe>.of(state.workspaceSwipes)
+      ..remove(monitorId);
+    state = state.copyWith(workspaceSwipes: swipes);
   }
 
   void applyWorkspaceChanged(int monitorId, int workspaceId) {
@@ -107,6 +188,26 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     final active = Map<int, int>.of(state.activeWorkspaces)
       ..[monitorId] = workspaceId;
     final overview = state.overview;
+    final swipe = state.workspaceSwipes[monitorId];
+    if (swipe != null && swipe.toWorkspace == workspaceId) {
+      // The release committed this interactive swipe. Keep both workspaces
+      // on screen while it settles instead of starting a scripted slide.
+      final transitions = Map<int, DesktopWorkspaceTransition>.of(
+        state.workspaceTransitions,
+      )..remove(monitorId);
+      state = state.copyWith(
+        activeWorkspaces: active,
+        workspaceTransitions: transitions,
+        panel: DesktopPanel.none,
+        clearOverview: state.overviewActive && overview!.workspaces == null,
+      );
+      return;
+    }
+    Map<int, DesktopWorkspaceSwipe>? swipes;
+    if (swipe != null) {
+      swipes = Map<int, DesktopWorkspaceSwipe>.of(state.workspaceSwipes)
+        ..remove(monitorId);
+    }
     if (overview?.workspaces != null) {
       if (overview!.monitorId == monitorId) {
         // Both workspaces are already on screen as cards. Closing the
@@ -117,6 +218,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         state = state.copyWith(
           activeWorkspaces: active,
           workspaceTransitions: transitions,
+          workspaceSwipes: swipes,
           panel: DesktopPanel.none,
         );
         return;
@@ -135,6 +237,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         monitorId: preceding.monitorId,
         fromWorkspace: preceding.fromWorkspace,
         toWorkspace: preceding.toWorkspace,
+        direction: preceding.direction,
         serial: preceding.serial,
       );
     }
@@ -145,12 +248,18 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       monitorId: monitorId,
       fromWorkspace: previous,
       toWorkspace: workspaceId,
+      direction: desktopWorkspaceDirection(
+        previous,
+        workspaceId,
+        state.workspaceCount,
+      ),
       serial: ++_workspaceTransitionSerial,
       retainedExits: Map.unmodifiable(retainedExits),
     );
     state = state.copyWith(
       activeWorkspaces: active,
       workspaceTransitions: transitions,
+      workspaceSwipes: swipes,
       panel: DesktopPanel.none,
       clearOverview: state.overviewActive && overview!.workspaces == null,
     );
