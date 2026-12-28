@@ -86,7 +86,7 @@ jobs:
       - name: Install build dependencies
         shell: bash
         run: >-
-          pacman -Syu --needed --noconfirm
+          pacman -Syu --disable-sandbox --needed --noconfirm
           git pkgconf rust
           wayland libinput libxkbcommon
           mesa libglvnd systemd-libs pam polkit dbus seatd libei
@@ -131,7 +131,7 @@ jobs:
       - name: Install build dependencies
         shell: bash
         run: >-
-          pacman -Syu --needed --noconfirm
+          pacman -Syu --disable-sandbox --needed --noconfirm
           git pkgconf rust
           wayland libinput libxkbcommon
           mesa libglvnd systemd-libs pam polkit dbus seatd libei
