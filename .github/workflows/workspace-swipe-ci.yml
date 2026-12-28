@@ -110,13 +110,13 @@ jobs:
         working-directory: compositor
         run: |
           set -euo pipefail
-          cargo test --locked --no-default-features --features flutter \
+          cargo test --locked --features flutter \
             --bin deniald -- touchpad_gestures::tests
-          cargo test --locked --no-default-features --features flutter \
+          cargo test --locked --features flutter \
             --bin deniald -- workspace_swipe::tests
-          cargo test --locked --no-default-features --features flutter \
+          cargo test --locked --features flutter \
             --bin deniald -- wire::tests
-          cargo test --locked --no-default-features --features flutter \
+          cargo test --locked --features flutter \
             --bin deniald -- input_deck::gestures::tests
-          cargo test --locked --no-default-features --features flutter \
+          cargo test --locked --features flutter \
             --bin deniald -- wayland_frontend::touch_gestures::tests
