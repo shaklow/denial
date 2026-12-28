@@ -14,7 +14,7 @@ use super::atomic_file::{self, AtomicFileError};
 use super::keyboard_resize::KeyboardResize;
 use super::window_layout::LayoutDirection;
 
-const SHORTCUT_SCHEMA_VERSION: u64 = 14;
+const SHORTCUT_SCHEMA_VERSION: u64 = 15;
 const OLDEST_SHORTCUT_SCHEMA_VERSION: u64 = 1;
 const MAX_SHORTCUT_FILE_BYTES: usize = 128 * 1024;
 pub(super) const MAX_SHORTCUTS: usize = 256;
@@ -95,6 +95,9 @@ const SHORTCUT_V14_ADDITIONS: &[(&str, ShortcutAction)] = &[
     ("Super+WheelUp", ShortcutAction::ScrollLayoutUp),
     ("Super+WheelDown", ShortcutAction::ScrollLayoutDown),
 ];
+
+const SHORTCUT_V15_ADDITIONS: &[(&str, ShortcutAction)] =
+    &[("ThreeFingerSwipeDown", ShortcutAction::OpenOverview)];
 
 const SHORTCUT_V12_PLUGIN_ADDITIONS: &[(&str, &str)] =
     &[("Super+Alt+P", crate::plugin_actions::COLOR_TUNING_ACTION)];
@@ -181,6 +184,7 @@ struct ShortcutTrigger {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum ShortcutGesture {
     ThreeFingerSwipeUp,
+    ThreeFingerSwipeDown,
     ThreeFingerSwipeLeft,
     ThreeFingerSwipeRight,
     FourFingerSwipeUp,
@@ -193,6 +197,7 @@ impl ShortcutGesture {
     const fn canonical_name(self) -> &'static str {
         match self {
             Self::ThreeFingerSwipeUp => "ThreeFingerSwipeUp",
+            Self::ThreeFingerSwipeDown => "ThreeFingerSwipeDown",
             Self::ThreeFingerSwipeLeft => "ThreeFingerSwipeLeft",
             Self::ThreeFingerSwipeRight => "ThreeFingerSwipeRight",
             Self::FourFingerSwipeUp => "FourFingerSwipeUp",
@@ -957,7 +962,7 @@ fn migrate_shortcut_file(file: &mut ShortcutFile) -> Result<Option<usize>, Short
         6 => &[SHORTCUT_V9_ADDITIONS],
         7 => &[SHORTCUT_V9_ADDITIONS],
         8 => &[SHORTCUT_V9_ADDITIONS],
-        9..=13 => &[],
+        9..=14 => &[],
         version => {
             return Err(ShortcutError::Document(format!(
                 "shortcut version {version} is not supported; expected {OLDEST_SHORTCUT_SCHEMA_VERSION}..={SHORTCUT_SCHEMA_VERSION}"
@@ -988,7 +993,12 @@ fn migrate_shortcut_file(file: &mut ShortcutFile) -> Result<Option<usize>, Short
         if file.version < 13 {
             changed += add_default_actions(file, SHORTCUT_V13_ADDITIONS)?;
         }
-        changed += add_default_actions(file, SHORTCUT_V14_ADDITIONS)?;
+        if file.version < 14 {
+            changed += add_default_actions(file, SHORTCUT_V14_ADDITIONS)?;
+        }
+        if file.version < 15 {
+            changed += add_default_actions(file, SHORTCUT_V15_ADDITIONS)?;
+        }
         file.version = SHORTCUT_SCHEMA_VERSION;
         file.revision = file.revision.saturating_add(1);
         return Ok(Some(changed));
@@ -1021,6 +1031,7 @@ fn migrate_shortcut_file(file: &mut ShortcutFile) -> Result<Option<usize>, Short
         SHORTCUT_V10_ADDITIONS,
         SHORTCUT_V13_ADDITIONS,
         SHORTCUT_V14_ADDITIONS,
+        SHORTCUT_V15_ADDITIONS,
     ]) {
         for &(shortcut, action) in additions {
             let trigger = parse_shortcut(shortcut)?;
@@ -1263,6 +1274,7 @@ fn default_shortcut_file() -> ShortcutFile {
             .chain(SHORTCUT_V10_ADDITIONS.iter().copied())
             .chain(SHORTCUT_V13_ADDITIONS.iter().copied())
             .chain(SHORTCUT_V14_ADDITIONS.iter().copied())
+            .chain(SHORTCUT_V15_ADDITIONS.iter().copied())
             .map(|(shortcut, action)| ShortcutBinding {
                 shortcut: shortcut.to_owned(),
                 target: if action == ShortcutAction::OpenApplications {
@@ -1431,6 +1443,9 @@ fn parse_gesture(name: &str) -> Option<ShortcutGesture> {
         .as_str()
     {
         "threefingerswipeup" | "3fingerswipeup" => Some(ShortcutGesture::ThreeFingerSwipeUp),
+        "threefingerswipedown" | "3fingerswipedown" => {
+            Some(ShortcutGesture::ThreeFingerSwipeDown)
+        }
         "threefingerswipeleft" | "3fingerswipeleft" => Some(ShortcutGesture::ThreeFingerSwipeLeft),
         "threefingerswiperight" | "3fingerswiperight" => {
             Some(ShortcutGesture::ThreeFingerSwipeRight)
@@ -1846,6 +1861,7 @@ pub(super) fn supported_inputs() -> Vec<ShortcutInputDefinition> {
     inputs.extend(
         [
             (ShortcutGesture::ThreeFingerSwipeUp, "3FingerSwipeUp"),
+            (ShortcutGesture::ThreeFingerSwipeDown, "3FingerSwipeDown"),
             (ShortcutGesture::ThreeFingerSwipeLeft, "3FingerSwipeLeft"),
             (ShortcutGesture::ThreeFingerSwipeRight, "3FingerSwipeRight"),
             (ShortcutGesture::FourFingerSwipeUp, "4FingerSwipeUp"),
@@ -1964,6 +1980,7 @@ pub(super) enum ShortcutDisposition {
     PluginAction(String),
     RequestDashboard,
     RequestOverview,
+    RequestDismissOverview,
     RequestToggleVerticalMaximize,
     RequestResize(KeyboardResize),
     RequestWindowSwitcherNext,
@@ -2164,6 +2181,16 @@ impl ShortcutEngine {
                     && self.target_available(&binding.target)
             })
             .map(|binding| binding.target.clone());
+        if gesture == ShortcutGesture::ThreeFingerSwipeDown
+            && matches!(
+                &target,
+                Some(ShortcutTarget::DenialAction {
+                    action: ShortcutAction::OpenOverview,
+                })
+            )
+        {
+            return ShortcutDisposition::RequestDismissOverview;
+        }
         if matches!(
             target,
             Some(ShortcutTarget::DenialAction {
@@ -2460,6 +2487,7 @@ fn vt_for_evdev_keycode(evdev_keycode: u32) -> Option<i32> {
 fn window_switcher_gesture_step(gesture: ShortcutGesture) -> ShortcutDisposition {
     match gesture {
         ShortcutGesture::ThreeFingerSwipeRight
+        | ShortcutGesture::ThreeFingerSwipeDown
         | ShortcutGesture::FourFingerSwipeRight
         | ShortcutGesture::FourFingerSwipeDown => {
             ShortcutDisposition::RequestWindowSwitcherPrevious

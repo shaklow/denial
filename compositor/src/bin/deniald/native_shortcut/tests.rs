@@ -20,10 +20,11 @@ fn v11_migrates_only_launcher_targets_preserving_user_deletions() {
             },
         ],
     };
-    // The launcher target, and Super+R and the wheel from versions 13 and 14.
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(4));
+    // The launcher target, Super+R and the wheel from versions 13 and 14,
+    // and ThreeFingerSwipeDown from version 15.
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(5));
     assert_eq!(file.revision, 26);
-    assert_eq!(file.shortcuts.len(), 5);
+    assert_eq!(file.shortcuts.len(), 6);
     assert_eq!(file.shortcuts[0].shortcut, "Super+A");
     assert_eq!(
         file.shortcuts[0].target,
@@ -40,6 +41,7 @@ fn v11_migrates_only_launcher_targets_preserving_user_deletions() {
         SHORTCUT_V12_PLUGIN_ADDITIONS.len()
             + SHORTCUT_V13_ADDITIONS.len()
             + SHORTCUT_V14_ADDITIONS.len()
+            + SHORTCUT_V15_ADDITIONS.len()
     );
 }
 
@@ -53,9 +55,9 @@ fn v12_adds_color_tuning_only_where_the_trigger_is_free() {
         revision: 4,
         shortcuts: Vec::new(),
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(4));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(5));
     assert_eq!(file.revision, 5);
-    assert_eq!(file.shortcuts.len(), 4);
+    assert_eq!(file.shortcuts.len(), 5);
     assert_eq!(file.shortcuts[0].shortcut, "Super+Alt+P");
     assert_eq!(file.shortcuts[0].target, color_tuning);
     assert!(compile_shortcuts(&file).is_ok());
@@ -75,9 +77,9 @@ fn v12_adds_color_tuning_only_where_the_trigger_is_free() {
         revision: 4,
         shortcuts: vec![custom.clone()],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(3));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(4));
     assert_eq!(file.shortcuts[0], custom);
-    assert_eq!(file.shortcuts.len(), 4);
+    assert_eq!(file.shortcuts.len(), 5);
     assert!(
         default_shortcut_file()
             .shortcuts
@@ -98,7 +100,7 @@ fn v13_binds_super_r_once_and_keeps_user_choices() {
         revision: 7,
         shortcuts: Vec::new(),
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(3));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(4));
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
     assert_eq!(file.revision, 8);
     assert_eq!(
@@ -125,9 +127,12 @@ fn v13_binds_super_r_once_and_keeps_user_choices() {
         revision: 7,
         shortcuts: vec![custom.clone()],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(2));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(3));
     assert_eq!(file.shortcuts[0], custom);
-    assert_eq!(file.shortcuts.len(), 1 + SHORTCUT_V14_ADDITIONS.len());
+    assert_eq!(
+        file.shortcuts.len(),
+        1 + SHORTCUT_V14_ADDITIONS.len() + SHORTCUT_V15_ADDITIONS.len()
+    );
     assert!(
         default_shortcut_file()
             .shortcuts
@@ -283,14 +288,14 @@ fn v10_migration_preserves_custom_bindings_and_runs_only_once() {
         revision: 12,
         shortcuts: vec![custom.clone()],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(7));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(8));
     assert_eq!(file.revision, 13);
     assert_eq!(file.shortcuts[0], custom);
-    assert_eq!(file.shortcuts.len(), 8);
+    assert_eq!(file.shortcuts.len(), 9);
     assert!(compile_shortcuts(&file).is_ok());
     file.shortcuts.pop();
     assert_eq!(migrate_shortcut_file(&mut file).unwrap(), None);
-    assert_eq!(file.shortcuts.len(), 7);
+    assert_eq!(file.shortcuts.len(), 8);
 }
 
 #[test]
@@ -387,6 +392,7 @@ fn v4_migration_relocates_the_legacy_maximize_binding_for_navigation() {
                 + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
                 + SHORTCUT_V13_ADDITIONS.len()
                 + SHORTCUT_V14_ADDITIONS.len()
+                + SHORTCUT_V15_ADDITIONS.len()
         )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
@@ -469,6 +475,7 @@ fn v7_migration_removes_the_retired_workspace_overview_action() {
                 + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
                 + SHORTCUT_V13_ADDITIONS.len()
                 + SHORTCUT_V14_ADDITIONS.len()
+                + SHORTCUT_V15_ADDITIONS.len()
         )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
@@ -479,6 +486,7 @@ fn v7_migration_removes_the_retired_workspace_overview_action() {
             + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
             + SHORTCUT_V13_ADDITIONS.len()
             + SHORTCUT_V14_ADDITIONS.len()
+            + SHORTCUT_V15_ADDITIONS.len()
     );
     assert_eq!(file.shortcuts[0].shortcut, "Super+Alt+Right");
 }
@@ -503,6 +511,7 @@ fn v6_migration_adds_workspace_swipes_without_overwriting_user_bindings() {
                 + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
                 + SHORTCUT_V13_ADDITIONS.len()
                 + SHORTCUT_V14_ADDITIONS.len()
+                + SHORTCUT_V15_ADDITIONS.len()
         )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
@@ -553,6 +562,7 @@ fn v8_migration_inverts_only_the_saved_default_workspace_swipes() {
                 + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
                 + SHORTCUT_V13_ADDITIONS.len()
                 + SHORTCUT_V14_ADDITIONS.len()
+                + SHORTCUT_V15_ADDITIONS.len()
         )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
@@ -684,9 +694,9 @@ fn version_13_gains_the_wheel_and_nothing_the_user_removed() {
             },
         }],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(1));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(2));
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
-    assert_eq!(file.shortcuts.len(), 2);
+    assert_eq!(file.shortcuts.len(), 3);
     assert_eq!(
         file.shortcuts[1],
         ShortcutBinding {
@@ -695,6 +705,28 @@ fn version_13_gains_the_wheel_and_nothing_the_user_removed() {
                 action: ShortcutAction::ScrollLayoutDown,
             },
         }
+    );
+    assert_eq!(
+        file.shortcuts[2],
+        ShortcutBinding {
+            shortcut: "ThreeFingerSwipeDown".into(),
+            target: ShortcutTarget::DenialAction {
+                action: ShortcutAction::OpenOverview,
+            },
+        }
+    );
+}
+
+#[test]
+fn three_finger_swipe_down_dismisses_the_overview() {
+    let mut engine = ShortcutEngine::from_file(&default_shortcut_file()).unwrap();
+    assert_eq!(
+        engine.observe_gesture(ShortcutGesture::ThreeFingerSwipeUp),
+        ShortcutDisposition::RequestOverview
+    );
+    assert_eq!(
+        engine.observe_gesture(ShortcutGesture::ThreeFingerSwipeDown),
+        ShortcutDisposition::RequestDismissOverview
     );
 }
 

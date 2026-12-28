@@ -156,7 +156,9 @@ enum ShellActionKind : ubyte {
   // Settings asked for the tablet lock screen editor.
   LockScreenEditor = 19,
   // An interactive workspace swipe is in progress or has just ended.
-  WorkspaceSwipe = 20
+  WorkspaceSwipe = 20,
+  // A downward three-finger swipe asks the shell to leave the overview.
+  DismissOverview = 21
 }
 
 enum KeyboardCommandKind : ubyte {

@@ -275,6 +275,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         unawaited(_showWallpaperSelector());
       case DenialShellAction.openSettings:
         _openSettings();
+      case DenialShellAction.dismissOverview:
+        if (ref.read(desktopWorkspaceProvider).overviewActive) {
+          _dismissOverview();
+        }
       case DenialShellAction.workspaceChanged:
         final monitorId = event.monitorId;
         final workspaceId = event.workspaceId;

@@ -117,6 +117,8 @@ jobs:
           cargo test --locked --features flutter \
             --bin deniald -- wire::tests
           cargo test --locked --features flutter \
+            --bin deniald -- native_shortcut::tests
+          cargo test --locked --features flutter \
             --bin deniald -- input_deck::gestures::tests
           cargo test --locked --features flutter \
             --bin deniald -- wayland_frontend::touch_gestures::tests

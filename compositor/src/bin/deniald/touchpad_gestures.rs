@@ -47,6 +47,12 @@ const SWIPE_BINDINGS: &[SwipeBinding] = &[
     },
     SwipeBinding {
         fingers: 3,
+        direction: SwipeDirection::Down,
+        minimum_distance: THREE_FINGER_SWIPE_DISTANCE,
+        gesture: ShortcutGesture::ThreeFingerSwipeDown,
+    },
+    SwipeBinding {
+        fingers: 3,
         direction: SwipeDirection::Left,
         minimum_distance: THREE_FINGER_SWIPE_DISTANCE,
         gesture: ShortcutGesture::ThreeFingerSwipeLeft,

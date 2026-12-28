@@ -1015,10 +1015,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 20;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 21;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 21] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -1040,6 +1040,7 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 21] = [
   ShellActionKind::ScreenshotCaptured,
   ShellActionKind::LockScreenEditor,
   ShellActionKind::WorkspaceSwipe,
+  ShellActionKind::DismissOverview,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1068,9 +1069,10 @@ impl ShellActionKind {
   pub const ScreenshotCaptured: Self = Self(18);
   pub const LockScreenEditor: Self = Self(19);
   pub const WorkspaceSwipe: Self = Self(20);
+  pub const DismissOverview: Self = Self(21);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 20;
+  pub const ENUM_MAX: u8 = 21;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -1093,6 +1095,7 @@ impl ShellActionKind {
     Self::ScreenshotCaptured,
     Self::LockScreenEditor,
     Self::WorkspaceSwipe,
+    Self::DismissOverview,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -1118,6 +1121,7 @@ impl ShellActionKind {
       Self::ScreenshotCaptured => Some("ScreenshotCaptured"),
       Self::LockScreenEditor => Some("LockScreenEditor"),
       Self::WorkspaceSwipe => Some("WorkspaceSwipe"),
+      Self::DismissOverview => Some("DismissOverview"),
       _ => None,
     }
   }

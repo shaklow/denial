@@ -124,6 +124,8 @@ final class BridgeEventsClient {
             DenialShellAction.workspaceChanged,
           wire.ShellActionKind.WorkspaceSwipe =>
             DenialShellAction.workspaceSwipe,
+          wire.ShellActionKind.DismissOverview =>
+            DenialShellAction.dismissOverview,
           wire.ShellActionKind.FocusLeft => DenialShellAction.focusLeft,
           wire.ShellActionKind.FocusRight => DenialShellAction.focusRight,
           wire.ShellActionKind.FocusUp => DenialShellAction.focusUp,

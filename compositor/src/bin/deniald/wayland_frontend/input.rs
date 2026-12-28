@@ -2366,7 +2366,7 @@ fn workspace_swipe_directions(state: &RuntimeState, fingers: u32) -> WorkspaceSw
     let (up, down, left, right) = match fingers {
         3 => (
             Some(ShortcutGesture::ThreeFingerSwipeUp),
-            None,
+            Some(ShortcutGesture::ThreeFingerSwipeDown),
             Some(ShortcutGesture::ThreeFingerSwipeLeft),
             Some(ShortcutGesture::ThreeFingerSwipeRight),
         ),
@@ -3740,6 +3740,16 @@ fn execute_shortcut_disposition_at(
             {
                 let monitor_id = prepare_shell_overlay_action(state, _position);
                 state.queue_shell_action(super::super::wire::ShellAction::Overview, monitor_id);
+            }
+            true
+        }
+        ShortcutDisposition::RequestDismissOverview => {
+            {
+                let monitor_id = prepare_shell_overlay_action(state, _position);
+                state.queue_shell_action(
+                    super::super::wire::ShellAction::DismissOverview,
+                    monitor_id,
+                );
             }
             true
         }

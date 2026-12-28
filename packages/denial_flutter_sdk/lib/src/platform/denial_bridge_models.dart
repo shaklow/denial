@@ -28,6 +28,9 @@ enum DenialShellAction {
 
   /// Interactive workspace swipe progress or its release.
   workspaceSwipe,
+
+  /// A downward three-finger swipe dismissed the overview.
+  dismissOverview,
 }
 
 class DenialShellActionEvent {
